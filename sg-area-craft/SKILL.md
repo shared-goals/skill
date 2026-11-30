@@ -52,7 +52,8 @@ Input contract:
 ## Architecture map (source of truth)
 
 Paths below are relative to the root of the `shared-goals/skill` checkout.
-
+The core scripts are tracked; area skills and reference YAML are supplied by
+the local installation, not by a fresh clone.
 - Area reference YAML: `shared-goals/references/<area>.yaml`
 - Area skill: `areas/<skill-name>/SKILL.md`
 - Boundary script: `areas/<skill-name>/scripts/daily-<area>-status.py`

@@ -237,6 +237,12 @@ a generic summary.
 - Analogies must be accurate, not merely attractive.
 - Comparative analysis must not flatten genuine differences into agreement.
 - Never turn a Hindsight paraphrase into an exact quotation.
+- **Verify how the source describes itself and credits contributors.** Check
+  the relevant passages before naming the work or assigning roles. For the
+  reference WTD corpus, see `index.md#text_is_not_a_book` for «Текст» and the
+  «Экватор» chapter (`p2-100-authors.md`) for co-author credits. Do not infer
+  authority from a byline or replace the source's credits with labels from
+  memory or repository descriptions.
 - HTML must be self-contained except for optional external fonts.
 - Dark theme is mandatory.
 - Send the generated file; do not merely describe where it was saved.

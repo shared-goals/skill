@@ -830,6 +830,35 @@ def test_parse_strips_bold_markers_from_goal_title() -> None:
     assert parsed[0]["goal_title"] == "Photo"
 
 
+def test_parse_accepts_any_content_line_under_a_goal() -> None:
+    """Any non-empty line under a goal headline is a task — bullet, checkbox,
+    tab indent or bare text. Nothing a user types under a goal may be silently
+    invisible to the parser (and thus wiped by regeneration)."""
+    parsed = sg.parse_completed_goals_from_compass_text(
+        "## Shared Goals\n\n"
+        "- **Homelab #sg-homelab hunger:77d**\n"
+        "  - [ ] dashed checkbox task #sg-homelab\n"
+        "\tbackup and monitor ruse mtproto with ssh tunnel\n"
+        "remove sber ruse proxy?\n"
+    )
+    assert len(parsed) == 1
+    assert parsed[0]["incomplete"] == [
+        "dashed checkbox task",
+        "backup and monitor ruse mtproto with ssh tunnel",
+        "remove sber ruse proxy?",
+    ]
+    assert parsed[0]["completed"] == []
+
+
+def test_parse_keeps_bare_text_tasks_outside_goal_blocks() -> None:
+    """Bare text only becomes a task INSIDE a goal block; a stray line after a
+    heading with no goal above must not materialize a goal."""
+    parsed = sg.parse_completed_goals_from_compass_text(
+        "## Shared Goals\n\n### Mind (2d)\n\n- No goals in this dimension.\n"
+    )
+    assert parsed == []
+
+
 def test_parse_accepts_plain_dash_lines_as_tasks() -> None:
     """A line under a goal without a checkbox is still a task — the checkbox
     only marks completion. Users paste plain lines under goals."""

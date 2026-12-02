@@ -177,10 +177,12 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
         return []
 
     goal_pattern = re.compile(r"^-\s+(?P<title>.+?)\s+(?P<tag>#[A-Za-z0-9_.-]+)\s+hunger:(?P<hunger>\S+)\s*$")
-    # The checkbox is optional: a plain dash line under a goal is an incomplete
-    # task too (the checkbox only marks completion). `^\s*` (not `\s+`) so a
-    # non-indented dash line matches as well.
-    task_pattern = re.compile(r"^\s*-\s+(?:\[(?P<mark>[ xX])\]\s+)?(?P<task>.+?)\s*$")
+    # A task is ANY non-empty content line under a goal headline — bullet,
+    # checkbox, tab indent or bare text. Nothing a user types under a goal may
+    # be invisible to the parser (an invisible line would be silently wiped by
+    # regeneration). The bullet/checkbox decoration is stripped; the checkbox
+    # only marks completion.
+    bullet_pattern = re.compile(r"^[-*]\s+(?:\[(?P<mark>[ xX])\]\s+)?(?P<task>.+?)\s*$")
 
     out: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
@@ -212,12 +214,19 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
             }
             continue
 
-        task_match = task_pattern.match(line)
-        if task_match and current is not None:
-            task = _strip_goal_tag_suffix(task_match.group("task"), current["goal_tag"])
+        stripped = line.strip()
+        if current is not None and stripped:
+            bullet_match = bullet_pattern.match(stripped)
+            if bullet_match:
+                task_text = bullet_match.group("task")
+                mark = bullet_match.group("mark")
+            else:
+                task_text = stripped
+                mark = None
+            task = _strip_goal_tag_suffix(task_text, current["goal_tag"])
             if not task:
                 continue
-            if (task_match.group("mark") or "").lower() == "x":
+            if (mark or "").lower() == "x":
                 current["completed"].append(task)
             else:
                 current["incomplete"].append(task)

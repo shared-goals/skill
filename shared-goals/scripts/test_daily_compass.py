@@ -20,7 +20,7 @@ except ImportError:  # hermes-agent not on path
 from unittest import mock
 
 MODULE_PATH = Path(__file__).parent / "daily-compass.py"
-SHARED_GOALS_MODULE_PATH = Path(__file__).parent / "daily-shared-goals-status.py"
+SHARED_GOALS_MODULE_PATH = Path(__file__).parent / "shared_goals_platform.py"
 COMPASS_UPDATE_MODULE_PATH = Path(__file__).parent / "compass-update.py"
 SCRIPTS_DIR = Path(__file__).parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -648,9 +648,12 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertEqual(len([line for line in text.splitlines() if line.startswith("## ")]), 2)
 
     def test_preview_commit_fields_allows_editing_done_and_next_step(self) -> None:
+        # RichUI is the live commit-preview implementation: the interactive
+        # prompting that used to sit in the status script now lives here.
+        # Console=None pins the plain (no-rich) output branch deterministically.
         with mock.patch("builtins.input", side_effect=["y", "Updated done", "y", "Updated next step"]):
-            done, next_step = sg_module._prompt_commit_field_preview(
-                goal_title="Shared Goals Development",
+            done, next_step = compass_update_module.RichUI(None).commit_field_preview(
+                "Shared Goals Development",
                 done="Original done",
                 next_step="Original next step",
             )

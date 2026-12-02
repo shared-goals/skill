@@ -206,7 +206,7 @@ def main() -> int:
         return 1
 
     if not args.no_sync_completed:
-        created = sync_compass_tasks(path, payload, RichUI(console), planning=True)
+        created = sync_compass_tasks(path, payload, RichUI(console))
         if console:
             console.print(f"[green]Created commits:[/green] {created}")
         else:

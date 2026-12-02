@@ -171,18 +171,30 @@ def _strip_goal_tag_suffix(task: str, goal_tag: str) -> str:
     return text
 
 
+def _flush_goal(current: dict[str, Any] | None, out: list[dict[str, Any]]) -> None:
+    """Append a goal block iff it owns at least one task line.
+
+    Keeps completed goals and planning-only goals (incomplete only); drops empty
+    goals, which carry no user-visible content.
+    """
+    if current and (current["completed"] or current["incomplete"]):
+        out.append(current)
+
+
 def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
     section = _extract_markdown_section(text, "Shared Goals")
     if not section:
         return []
 
     goal_pattern = re.compile(r"^-\s+(?P<title>.+?)\s+(?P<tag>#[A-Za-z0-9_.-]+)\s+hunger:(?P<hunger>\S+)\s*$")
-    # A task is ANY non-empty content line under a goal headline — bullet,
+    # A task is ANY non-empty content line under a goal headline — dash bullet,
     # checkbox, tab indent or bare text. Nothing a user types under a goal may
     # be invisible to the parser (an invisible line would be silently wiped by
     # regeneration). The bullet/checkbox decoration is stripped; the checkbox
-    # only marks completion.
-    bullet_pattern = re.compile(r"^[-*]\s+(?:\[(?P<mark>[ xX])\]\s+)?(?P<task>.+?)\s*$")
+    # only marks completion. A `*` bullet is not a recognized marker: it is
+    # still seen, just as bare text (`* line`), because the parser accepts
+    # unprefixed lines too.
+    bullet_pattern = re.compile(r"^-\s+(?:\[(?P<mark>[ xX])\]\s+)?(?P<task>.+?)\s*$")
 
     out: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
@@ -192,16 +204,14 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
             # Any heading (dimension headings inside the section) ends the
             # current goal block: stray dash lines after it (e.g. the rendered
             # "- No goals in this dimension.") must not attach to the goal above.
-            if current and (current["completed"] or current["incomplete"]):
-                out.append(current)
+            _flush_goal(current, out)
             current = None
             continue
         goal_match = goal_pattern.match(line)
         if goal_match:
             # Keep any goal that owns at least one task line, including
             # planning-only goals (no completed items).
-            if current and (current["completed"] or current["incomplete"]):
-                out.append(current)
+            _flush_goal(current, out)
             goal_tag = goal_match.group("tag")
             current = {
                 "goal_tag": goal_tag,
@@ -231,8 +241,7 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
             else:
                 current["incomplete"].append(task)
 
-    if current and (current["completed"] or current["incomplete"]):
-        out.append(current)
+    _flush_goal(current, out)
     return out
 
 
@@ -454,14 +463,14 @@ def _sync_planning_only_goal(
     return 1
 
 
-def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any, *, planning: bool = True) -> int:
+def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
     """Drive the completed-task / planning commit flow over a Compass file.
 
-    Single implementation shared by the Rich updater and the plain status script:
-    all prompting and display goes through `ui`, so each caller keeps its own
-    look while this core keeps one behavior. `planning=False` restricts the pass
-    to goals that own completed items — no planning prompts, no move list, and no
-    file writes from this phase.
+    Single implementation shared by the callers of the sync core: all prompting
+    and display goes through `ui`, so each caller keeps its own look while this
+    core keeps one behavior. Goals without completed items are offered as
+    planning commits from their user-added lines; lines that are declined (or
+    cannot be asked, outside a terminal) move to `## Quick Tasks`.
 
     Returns the number of created commits.
     """
@@ -474,29 +483,19 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any, *, planning
         return 0
 
     goals = parse_completed_goals_from_compass_text(text)
-    if not planning:
-        # The plain status flow keeps its old contract: goals with completed
-        # items only; planning-only goals belong to the planning-capable caller.
-        goals = [goal for goal in goals if goal["completed"]]
     if not goals:
         return 0
 
-    move_list: list[str] = []
-    user_added: dict[str, list[str]] = {}
-    if planning:
-        user_added = detect_user_added_steps(goals, payload)
-        move_list = [
-            line for goal in goals if not goal["completed"] for line in user_added.get(str(goal["goal_id"]), [])
-        ]
+    user_added = detect_user_added_steps(goals, payload)
+    # Lines of planning-only goals are pending moves: they go to ## Quick Tasks
+    # unless the planning offer accepts them (then they are removed below).
+    move_list = [
+        line for goal in goals if not goal["completed"] for line in user_added.get(str(goal["goal_id"]), [])
+    ]
 
     # Mirror the existing non-interactive guard: no prompts at all; lines that
     # could only be planned move to ## Quick Tasks instead.
     if not sys.stdin.isatty():
-        if not planning:
-            # The plain variant has no user-added lines to preserve, so it does
-            # not touch the file — it only says why nothing was asked.
-            ui.note("Completed Shared Goals tasks detected, but prompts require an interactive terminal.")
-            return 0
         _apply_move_list(ui, path, text, move_list)
         return 0
 
@@ -507,9 +506,6 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any, *, planning
         contract = contracts.get(goal_id)
         if not contract:
             message = f"Skipping {goal['goal_title']}: no active contract for {goal['goal_tag']}"
-            if not planning:
-                # The plain variant's wording differs by design; keep it.
-                message = f"Skipping {goal['goal_title']}: no active contract found for {goal['goal_tag']}"
             ui.note(message)
             continue
 

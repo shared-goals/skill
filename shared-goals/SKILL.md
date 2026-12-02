@@ -139,7 +139,7 @@ Morning cron behavior for MVP:
 - `## Shared Goals` is fully generated and grouped by `faith`, `will`, `feeling`, `mind`.
 - Completed `[x]` items under a goal are offered as commit proposals (interactive confirm).
 - A task line pasted under a goal that is not a platform step is offered as a planning commit (`kind=planning`, `done` empty, `next_step` = the goal's remaining steps, minutes default 1); if declined or non-interactive, the line moves to `## Quick Tasks` — never silently dropped.
-- The checkbox is optional in the file: any dash line under a goal headline is a task — the checkbox only marks completion, and the renderer normalizes everything back to `- [ ]`.
+- Any non-empty content line under a goal headline is a task — bullet, checkbox, tab indent or bare text; nothing a user types under a goal may be invisible to the parser (an invisible line is silently wiped by regeneration). The checkbox only marks completion, and the renderer normalizes everything back to `- [ ]`.
 
 ## Area File Format
 
@@ -173,10 +173,6 @@ python3 shared-goals/scripts/daily-compass.py --send
 # If using a local Makefile wrapper: positional area names go in COMPASS_ARGS,
 # never `--areas`:
 make compass-run COMPASS_ARGS="<area> --dry-run"
-
-Update Compass.md Shared Goals section from platform:
-
-python3 shared-goals/scripts/daily-shared-goals-status.py --update-compass
 ```
 
 ## Compass signal
@@ -199,8 +195,10 @@ Debug a bad or degraded Daily Compass run from the trace log, not from the sent 
    null for them); `last_run_at` / `last_status` / `failure_streak` give run
    health. A cron `ok` says the entry ran — never what it wrote: map each
    artifact to its writer before blaming a stale file on the cron (grep the
-   writers — `update_compass_markdown` has exactly two callers in the skill
-   scripts, and neither is the morning cron entry).
+   writers — after the interactive-mode cut, `update_compass_markdown` has one
+   caller left in the skill scripts: `compass-update.py`, the `make
+   compass-update` entry. The morning cron runs the boundary script, which only
+   prints JSON and never writes the note).
 
 9. Platform commits store `created_at` as naive UTC, not local time — add the
    timezone offset before correlating a database record with a laptop run.

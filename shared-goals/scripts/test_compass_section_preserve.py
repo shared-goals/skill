@@ -37,21 +37,114 @@ sg = _load_script("shared_goals_platform.py")
 compass_update = _load_script("compass-update.py")
 
 
-PAYLOAD = {
-    "dimensions": [
-        {
-            "dimension": "mind",
-            "last_fed_at": "2026-11-20T00:00:00+00:00",
-            "goals": [
-                {
-                    "goal_tag": "#sg-homelab",
-                    "goal_title": "Homelab",
-                    "next_step_text": "Platform step one\nPlatform step two",
-                }
-            ],
-        }
-    ]
-}
+# --- canonical payload fixtures -------------------------------------------------
+# One contract shape, defined once: a goal is (goal_tag, title, platform next
+# steps); a payload is one `mind` dimension over a goal list. Everything below
+# is a named combination of those two builders — a file body and the payload
+# that matches it are built from the same goal specs, so "payload matches file"
+# is structural instead of hand-copied twice.
+
+
+def _goal_spec(goal_tag: str, goal_title: str, *steps: str) -> dict:
+    return {"goal_tag": goal_tag, "goal_title": goal_title, "next_step_text": "\n".join(steps)}
+
+
+def _payload_from_goal_specs(*specs: dict) -> dict:
+    return {"dimensions": [{"dimension": "mind", "last_fed_at": "2026-11-20T00:00:00+00:00", "goals": list(specs)}]}
+
+
+HOMELAB_COMPLETED = _goal_spec("#sg-homelab", "Homelab", "Platform step one", "Platform step two")
+FINANCE_PLANNING = _goal_spec("#sg-finance", "Finance", "Platform budget review")
+MUSIC_PLANNING = _goal_spec("#sg-music", "Music", "Organize library")
+
+# Homelab-only payload: the section renderer and the planning-sync tests steer it.
+PAYLOAD = _payload_from_goal_specs(HOMELAB_COMPLETED)
+
+# Default contract ids, keyed by goal_id (one place maps tag -> contract).
+CONTRACT_IDS = {"#sg-homelab": "c-home", "#sg-finance": "c-1"}
+
+
+def _contracts(*goal_tags: str) -> dict:
+    """Active-contracts map for the given goal tags, ids from CONTRACT_IDS."""
+    fallback = {"#sg-homelab": "c-home", "#sg-finance": "c-1", "#sg-music": "c-music"}
+    return {tag.lstrip("#"): {"contract_id": CONTRACT_IDS.get(tag, fallback[tag])} for tag in goal_tags}
+
+
+def _goal_headline(spec: dict, hunger: str | None, *, bold: bool = True) -> str:
+    title = str(spec["goal_title"])
+    tag = str(spec["goal_tag"])
+    # A goal with hunger=None renders bare: `- Title #tag`, no hunger suffix.
+    body = f"{title} {tag}" + (f" hunger:{hunger if hunger is not None else '0d'}" if hunger != "never" else "")
+    return f"- **{body}**" if bold else f"- {body}"
+
+
+def _goal_task_lines(spec: dict, *, checked: tuple[int, ...] = ()) -> list[str]:
+    tag = str(spec["goal_tag"])
+    steps = [s for s in str(spec["next_step_text"]).split("\n") if s]
+    return [f"  - [{'x' if i in checked else ' '}] {step} {tag}" for i, step in enumerate(steps)]
+
+
+def _dimension(name: str, *specs: dict, hunger: str | None = None, checked: tuple[int, ...] = (),
+               bold: bool = True) -> list[str]:
+    """One `### Name (hunger)` block; hunger=None means the block has no hunger."""
+    label = name.capitalize()
+    lines = [f"### {label}{'' if hunger is None else f' ({hunger})'}", ""]
+    for spec in specs:
+        lines.append(_goal_headline(spec, hunger, bold=bold))
+        lines.extend(_goal_task_lines(spec, checked=checked))
+    return lines
+
+
+def _shared_goals_section(*blocks: list[str]) -> str:
+    return "\n".join(["## Shared Goals", "", *sum(blocks, []), ""])
+
+
+# --- file bodies, built from the goal specs above -----------------------------
+
+# Every goal headline is bold except EMPTY_GOAL (bare, and no task lines).
+# "never" hunger renders as `hunger:0d`, matching how the renderer spells it.
+def _with_extra(block: list[str], *lines: str) -> list[str]:
+    """Append raw (non-platform) lines to a dimension block."""
+    return [*block, *lines]
+
+
+# One completed homelab step + a line that is not a platform next step.
+SHARED_GOALS_WITH_USER_LINE = _shared_goals_section(
+    # homelab: one completed step, one platform step, plus a foreign line; the
+    # finance goal carries a local-only step, so detection has something to find.
+    _with_extra(_dimension("mind", HOMELAB_COMPLETED, hunger="2d", checked=(0,)), "  - [ ] My extra line #sg-homelab"),
+    _dimension("faith", _goal_spec("#sg-finance", "Finance", "Plan budget")),
+    _dimension("will", MUSIC_PLANNING, hunger="never"),
+    # An empty goal, bare headline, no task lines — the parser must drop it.
+    _dimension("feeling", _goal_spec("#sg-empty", "Empty"), hunger=None, bold=False),
+)
+
+# Same three goals, no foreign line: every file line is a platform step.
+SHARED_GOALS_COMPLETED_CLEAN = _shared_goals_section(
+    _dimension("mind", HOMELAB_COMPLETED, hunger="2d", checked=(0,)),
+    _dimension("faith", FINANCE_PLANNING),
+    _dimension("will", MUSIC_PLANNING, hunger="never"),
+    # An empty goal, bare headline, no task lines — the parser must drop it.
+    _dimension("feeling", _goal_spec("#sg-empty", "Empty"), hunger=None, bold=False),
+)
+
+# Payload matching SHARED_GOALS_COMPLETED_CLEAN exactly: every file line of every
+# goal is a platform step, so user-added-line detection must report nothing.
+COMPLETED_CLEAN_PAYLOAD = _payload_from_goal_specs(HOMELAB_COMPLETED, FINANCE_PLANNING, MUSIC_PLANNING)
+
+# Single planning-only goal (finance), no completed items.
+PLANNING_ONLY_GOAL_FILE = _shared_goals_section(
+    _with_extra(_dimension("mind", FINANCE_PLANNING), "  - [ ] Add quick backup #sg-finance")
+) + "\n"  # the original fixture ended with an extra blank line; pinned as-is
+
+
+def _payload_with_contract() -> dict:
+    """Payload for the finance planning-pair: the platform offers only ONE of the
+    goal's two file lines (PLANNING_ONLY_GOAL_FILE), so the other is user-added.
+    Named accessor kept because several tests steer it as the sync payload.
+    """
+    return _payload_from_goal_specs(FINANCE_PLANNING)
+# ---------------------------------------------------------------------------
 
 # Representative Compass.md: preamble, generated sections (stale content), and
 # three user-owned sections around/below them.
@@ -259,36 +352,6 @@ def test_resembling_user_heading_is_preserved() -> None:
 # ---------------------------------------------------------------------------
 # Task 2 — parse: incomplete-only goals
 # ---------------------------------------------------------------------------
-
-
-# Platform payload matching SHARED_GOALS_COMPLETED_CLEAN exactly: every file line
-# of every goal is a platform step, so detection must report nothing.
-COMPLETED_CLEAN_PAYLOAD = {
-    "dimensions": [
-        {
-            "dimension": "mind",
-            "last_fed_at": "2026-11-20T00:00:00+00:00",
-            "goals": [
-                {
-                    "goal_tag": "#sg-homelab",
-                    "goal_title": "Homelab",
-                    "next_step_text": "Platform step one\nPlatform step two",
-                },
-                {
-                    "goal_tag": "#sg-finance",
-                    "goal_title": "Finance",
-                    "next_step_text": "Platform budget review",
-                },
-                {
-                    "goal_tag": "#sg-music",
-                    "goal_title": "Music",
-                    "next_step_text": "Organize library",
-                },
-            ],
-        }
-    ]
-}
-
 
 SHARED_GOALS_WITH_USER_LINE = "\n".join(
     [
@@ -578,28 +641,14 @@ def _payload_with_contract() -> dict:
 def test_sync_prompts_and_creates_planning_commit_for_user_added_lines() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
-        path.write_text(
-            "\n".join(
-                [
-                    "## Shared Goals",
-                    "",
-                    "### Mind (1d)",
-                    "",
-                    "- **Finance #sg-finance hunger:1d**",
-                    "  - [ ] Platform budget review #sg-finance",
-                    "  - [ ] Add quick backup #sg-finance",
-                    "",
-                ]
-            ),
-            encoding="utf-8",
-        )
-        contracts = {"sg-finance": {"contract_id": "c-1"}}
+        path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
+        contracts = _contracts("#sg-finance")
         ui = FakeUI(answers=["y"])
 
         with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
             sg, "create_commit"
         ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
-            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui, planning=True)
+            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 1
         create.assert_called_once()
@@ -626,28 +675,14 @@ def test_sync_prompts_and_creates_planning_commit_for_user_added_lines() -> None
 def test_sync_declined_lines_move_to_quick_tasks() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
-        path.write_text(
-            "\n".join(
-                [
-                    "## Shared Goals",
-                    "",
-                    "### Mind (1d)",
-                    "",
-                    "- **Finance #sg-finance hunger:1d**",
-                    "  - [ ] Platform budget review #sg-finance",
-                    "  - [ ] Add quick backup #sg-finance",
-                    "",
-                ]
-            ),
-            encoding="utf-8",
-        )
-        contracts = {"sg-finance": {"contract_id": "c-1"}}
+        path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
+        contracts = _contracts("#sg-finance")
         ui = FakeUI(answers=["n"], console=FakeConsole())
 
         with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
             sg, "create_commit"
         ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
-            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui, planning=True)
+            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 0
         create.assert_not_called()
@@ -664,29 +699,15 @@ def test_sync_declined_lines_move_to_quick_tasks() -> None:
 def test_sync_non_tty_moves_lines_with_notice_and_no_prompts() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
-        path.write_text(
-            "\n".join(
-                [
-                    "## Shared Goals",
-                    "",
-                    "### Mind (1d)",
-                    "",
-                    "- **Finance #sg-finance hunger:1d**",
-                    "  - [ ] Platform budget review #sg-finance",
-                    "  - [ ] Add quick backup #sg-finance",
-                    "",
-                ]
-            ),
-            encoding="utf-8",
-        )
-        contracts = {"sg-finance": {"contract_id": "c-1"}}
+        path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
+        contracts = _contracts("#sg-finance")
         ui = FakeUI(answers=[], console=FakeConsole())
         stdin_not_tty = types.SimpleNamespace(isatty=lambda: False)
 
         with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
             sg, "create_commit"
         ) as create, mock.patch.object(sg.sys, "stdin", stdin_not_tty):
-            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui, planning=True)
+            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 0
         create.assert_not_called()
@@ -705,10 +726,7 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
-        contracts = {
-            "sg-homelab": {"contract_id": "c-home"},
-            "sg-finance": {"contract_id": "c-fin"},
-        }
+        contracts = _contracts("#sg-homelab", "#sg-finance")
         # homelab: commit? y, edit done? n, edit next? n. Rich's Confirm.edit
         # takes the default without a keystroke when stdin is not a tty, so the
         # two "n" answers only reach input() on the plain branch.
@@ -724,7 +742,7 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
         with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
             sg, "create_commit", side_effect=fake_create
         ), mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
-            created = sg.sync_compass_tasks(path, COMPLETED_CLEAN_PAYLOAD, ui, planning=True)
+            created = sg.sync_compass_tasks(path, COMPLETED_CLEAN_PAYLOAD, ui)
 
         assert created == 1
         assert contract_ids == ["c-home"]
@@ -748,7 +766,7 @@ def test_main_fetches_payload_before_syncing() -> None:
             compass_path=str(path), no_sync_completed=False
         )
 
-        def fake_sync(path, payload, ui, *, planning=True):
+        def fake_sync(path, payload, ui):
             calls.append("sync")
             assert isinstance(payload, dict)
             return 0
@@ -900,58 +918,6 @@ def test_main_keeps_none_payload_error_path() -> None:
     assert rc == 1
 
 
-# ---------------------------------------------------------------------------
-# Task 2 — daily-shared-goals-status stays completed-only
-# ---------------------------------------------------------------------------
-
-
-def test_status_script_sync_prompts_only_for_goals_with_completed_items() -> None:
-    status = _load_script("daily-shared-goals-status.py")
-    with tempfile.TemporaryDirectory() as tmp:
-        path = Path(tmp) / "Compass.md"
-        # finance is planning-only here (its line set differs from the platform
-        # steps) and must never be prompted for in the plain status flow.
-        path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
-        contracts = {
-            "sg-homelab": {"contract_id": "c-home"},
-            "sg-finance": {"contract_id": "c-fin"},
-        }
-        # Rich's Confirm.edit takes the default without a keystroke when stdin is
-        # not a tty, so the two "no edit" answers are only consumed on the plain
-        # branch — the list is sized to the branch the script really takes.
-        answers = ["y", "n", "n"] if status.Confirm is None else ["y"]
-        contract_ids: list[str] = []
-
-        def fake_create(contract_id, **kwargs):
-            contract_ids.append(contract_id)
-            return {"ok": True}
-
-        # PlainUI drives its own prompts, but PlainUI is never actually
-        # constructed here: the core consumes `fetch_active_contracts` /
-        # `create_commit` from shared_goals_platform's namespace, so those two
-        # stay patched on `sg`. The Rich import in this harness proves the
-        # branch the script would take, so the fake must take it too.
-        ui = FakeUI(answers=answers, console=FakeConsole())
-
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
-            sg, "create_commit", side_effect=fake_create
-        ), mock.patch.object(
-            status.sys.stdin, "isatty", lambda: True
-        ):
-            created = status.maybe_sync_completed_tasks(path, ui=ui)
-
-        # finance (planning-only) must not be prompted for: only one commit,
-        # and the answer list is fully consumed by the homelab flow.
-        assert created == 1
-        assert contract_ids == ["c-home"]
-        assert answers == []
-        # no planning offer at all in the plain status flow, and no file write
-        # from the sync itself
-        assert [p for p in ui.yes_no_prompts if "next steps?" in p] == []
-        assert ui.yes_no_prompts == ["Create commit for this goal?", "Edit done value?", "Edit next step value?"]
-        assert path.read_text(encoding="utf-8") == SHARED_GOALS_COMPLETED_CLEAN
-
-
 PLANNING_ONLY_GOAL_FILE = "\n".join(
     [
         "## Shared Goals",
@@ -973,7 +939,7 @@ def test_planning_commit_sends_planning_kind_and_minutes_default_one() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
-        contracts = {"sg-finance": {"contract_id": "c-1"}}
+        contracts = _contracts("#sg-finance")
         ui = FakeUI(answers=["y"])
         # blank answer -> default must win
         ui.minutes_answer = _NO_ANSWER
@@ -981,7 +947,7 @@ def test_planning_commit_sends_planning_kind_and_minutes_default_one() -> None:
         with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
             sg, "create_commit"
         ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
-            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui, planning=True)
+            created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 1
         create.assert_called_once()
@@ -1000,10 +966,7 @@ def test_completed_commit_sends_report_kind_and_minutes_prompt_default_none() ->
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
-        contracts = {
-            "sg-homelab": {"contract_id": "c-home"},
-            "sg-finance": {"contract_id": "c-fin"},
-        }
+        contracts = _contracts("#sg-homelab", "#sg-finance")
         answers = ["y", "n", "n"] if compass_update.Confirm is None else ["y"]
         ui = FakeUI(answers=answers, console=FakeConsole())
         ui.minutes_answer = _NO_ANSWER
@@ -1011,7 +974,7 @@ def test_completed_commit_sends_report_kind_and_minutes_prompt_default_none() ->
         with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
             sg, "create_commit"
         ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
-            created = sg.sync_compass_tasks(path, COMPLETED_CLEAN_PAYLOAD, ui, planning=True)
+            created = sg.sync_compass_tasks(path, COMPLETED_CLEAN_PAYLOAD, ui)
 
         assert created == 1
         create.assert_called_once()
@@ -1110,28 +1073,3 @@ def test_rich_ui_optional_minutes_blank_resolves_to_default() -> None:
     with mock.patch.object(builtins, "input", lambda prompt="": "7"):
         with contextlib.redirect_stdout(io.StringIO()):
             assert compass_update.RichUI(console).optional_minutes("Finance", default=1) == 7
-
-
-def test_plain_ui_optional_minutes_blank_resolves_to_default() -> None:
-    """Real PlainUI adapter: blank input must yield the caller's default."""
-    import contextlib
-    import io
-
-    status = _load_script("daily-shared-goals-status.py")
-
-    def canned_input(*lines):
-        iterator = iter(list(lines) + [""] * 8)
-        return mock.patch.object(builtins, "input", lambda prompt="": next(iterator))
-
-    with contextlib.redirect_stdout(io.StringIO()):
-        with canned_input("", ""):
-            assert status.PlainUI().optional_minutes("Finance", default=1) == 1
-            assert status.PlainUI().optional_minutes("Finance") is None
-        with canned_input("7"):
-            assert status.PlainUI().optional_minutes("Finance", default=1) == 7
-        # the module-level helper follows the same contract
-        with canned_input(""):
-            assert status._prompt_optional_minutes("Finance", default=1) == 1
-        # report semantics unchanged: blank with no default still means skip
-        with canned_input(""):
-            assert status._prompt_optional_minutes("Finance") is None

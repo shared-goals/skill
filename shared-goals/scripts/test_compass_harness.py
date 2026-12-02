@@ -149,8 +149,7 @@ def test_equal_hunger_keeps_platform_order(logger, monkeypatch) -> None:
     assert "#sg-photo" in _selected_goal_title(lines, logger, monkeypatch)
 
 
-@pytest.mark.parametrize("update_compass", [False, True])
-def test_platform_unavailable_is_flagged(update_compass: bool, tmp_path, monkeypatch) -> None:
+def test_platform_unavailable_is_flagged(tmp_path, monkeypatch) -> None:
     def refuse(*_args, **_kwargs):
         raise URLError("connection refused")
 
@@ -160,8 +159,6 @@ def test_platform_unavailable_is_flagged(update_compass: bool, tmp_path, monkeyp
     )
     before = compass_md.read_text(encoding="utf-8")
     argv = ["daily-shared-goals-status.py"]
-    if update_compass:
-        argv += ["--update-compass", "--compass-path", str(compass_md)]
 
     monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", "http://platform.test")
     monkeypatch.setenv("SHARED_GOALS_AGENT_KEY_ID", "test-key")

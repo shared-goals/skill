@@ -15,6 +15,7 @@ import types
 from pathlib import Path
 from unittest import mock
 
+
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -61,9 +62,9 @@ EXISTING_FILE = "\n".join(
         "Preamble line one.",
         "Preamble line two.",
         "",
-        "## Logos",
+        "## Day Notes",
         "",
-        "- [ ] Stale logo item",
+        "- [ ] Stale day note",
         "",
         "## Journal",
         "",
@@ -81,9 +82,9 @@ EXISTING_FILE = "\n".join(
         "- [ ] Existing quick task",
         "- [ ] Another existing quick task",
         "",
-        "## Logos Archive",
+        "## Notes Archive",
         "",
-        "Old logos, kept verbatim.",
+        "Old notes, kept verbatim.",
         "",
     ]
 )
@@ -99,16 +100,17 @@ def test_user_section_survives_byte_identical_while_generated_sections_are_repla
         path = Path(tmp) / "Compass.md"
         path.write_text(EXISTING_FILE, encoding="utf-8")
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
         user_section = "## Quick Tasks\n\n- [ ] Existing quick task\n- [ ] Another existing quick task\n"
         assert user_section in text
-        # generated sections really replaced
-        assert "- [ ] Stale logo item" not in text
+        # the generated section really was replaced
         assert "- **Old Goal #sg-oldgoal hunger:9d**" not in text
-        assert "- [ ] Fresh logo item" in text
         assert "- **Homelab #sg-homelab hunger:" in text
+        # a non-generated section keeps its body verbatim, in place
+        assert "## Day Notes\n\n- [ ] Stale day note\n" in text
+        assert text.index("## Day Notes\n\n- [ ] Stale day note\n") < text.index("## Journal")
 
 
 def test_preamble_before_first_heading_survives() -> None:
@@ -116,11 +118,11 @@ def test_preamble_before_first_heading_survives() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(EXISTING_FILE, encoding="utf-8")
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
         assert text.startswith("# My Compass\n\nPreamble line one.\nPreamble line two.\n")
-        assert text.index("# My Compass") < text.index("## Logos")
+        assert text.index("# My Compass") < text.index("## Shared Goals")
 
 
 def test_several_user_sections_keep_relative_order() -> None:
@@ -128,16 +130,16 @@ def test_several_user_sections_keep_relative_order() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(EXISTING_FILE, encoding="utf-8")
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
         assert text.index("## Journal") < text.index("## Quick Tasks")
-        assert text.index("## Quick Tasks") < text.index("## Logos Archive")
+        assert text.index("## Quick Tasks") < text.index("## Notes Archive")
         assert "Today I learned that things are preserved." in text
-        assert "Old logos, kept verbatim." in text
+        assert "Old notes, kept verbatim." in text
 
 
-def test_missing_generated_headings_are_inserted_in_canonical_order() -> None:
+def test_missing_generated_heading_is_inserted_before_first_user_section() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(
@@ -158,35 +160,58 @@ def test_missing_generated_headings_are_inserted_in_canonical_order() -> None:
             encoding="utf-8",
         )
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
-        # insertion order: preamble, ## Logos, ## Shared Goals, then user sections as-is
-        assert text.index("# Preamble") < text.index("## Logos")
-        assert text.index("## Logos") < text.index("## Shared Goals")
+        # insertion order: preamble, ## Shared Goals, then user sections as-is
+        assert text.index("# Preamble") < text.index("## Shared Goals")
         assert text.index("## Shared Goals") < text.index("## Journal")
         assert text.index("## Journal") < text.index("## Quick Tasks")
         assert "Journal body." in text
         assert "- [ ] Quick one" in text
+        # `## Shared Goals` is the only section the CLI ever inserts
+        assert len([line for line in text.splitlines() if line.startswith("## ")]) == 3
 
 
-def test_missing_shared_goals_heading_only_is_inserted_after_logos() -> None:
+def test_existing_user_section_is_untouched_when_shared_goals_is_inserted() -> None:
+    """A user section in a file that lacks `## Shared Goals` keeps its place
+    and its body."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
-        path.write_text("## Logos\n\n- [ ] Keep me logo\n", encoding="utf-8")
+        path.write_text(
+            "# Preamble\n\n## Day Notes\n\n- [ ] Keep me note\n\n## Journal\n\nJournal body.\n", encoding="utf-8"
+        )
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
-        # Both generated headings are re-emitted, with Logos first.
-        assert text.count("## Logos") == 1
+        assert "## Day Notes\n\n- [ ] Keep me note\n" in text
+        assert text.count("## Day Notes") == 1
+        # `## Shared Goals` is inserted at the top: after the preamble, before
+        # the first `## ` section — and any user section is such a section.
+        assert text.index("# Preamble") < text.index("## Shared Goals")
+        assert text.index("## Shared Goals") < text.index("## Day Notes")
+        assert text.index("## Day Notes") < text.index("## Journal")
+        assert "Journal body." in text
+
+
+def test_user_section_only_file_keeps_it_and_gets_shared_goals_inserted() -> None:
+    """A file consisting of a single user section keeps its body, and only
+    `## Shared Goals` is inserted above it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "Compass.md"
+        path.write_text("## Day Notes\n\n- [ ] Keep me note\n", encoding="utf-8")
+
+        sg.update_compass_markdown(PAYLOAD, path)
+        text = path.read_text(encoding="utf-8")
+
+        assert text.count("## Day Notes") == 1
+        assert "- [ ] Keep me note" in text
         assert "## Shared Goals" in text
-        assert text.index("## Logos") < text.index("## Shared Goals")
-        # the old Logos body is gone (replaced); this input holds no user
-        # section besides Logos, so only the generated sections remain
-        assert "- [ ] Keep me logo" not in text
-        assert "## Quick Tasks" not in text
+        # inserted before the first user section
+        assert text.index("## Shared Goals") < text.index("## Day Notes")
         assert text.count("## Shared Goals") == 1
+        assert "## Quick Tasks" not in text
 
 
 def test_absent_file_bootstraps_with_quick_tasks_seed() -> None:
@@ -194,13 +219,12 @@ def test_absent_file_bootstraps_with_quick_tasks_seed() -> None:
         path = Path(tmp) / "Compass.md"
         assert not path.exists()
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
-        assert "## Logos" in text
         assert "## Shared Goals" in text
         assert "## Quick Tasks" in text
-        assert text.index("## Logos") < text.index("## Shared Goals")
+        assert len([line for line in text.splitlines() if line.startswith("## ")]) == 2
         assert text.index("## Shared Goals") < text.index("## Quick Tasks")
         # seeded empty section: no checkbox items under it
         quick_tail = text.split("## Quick Tasks", 1)[1]
@@ -212,9 +236,9 @@ def test_update_is_idempotent() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(EXISTING_FILE, encoding="utf-8")
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         first = path.read_text(encoding="utf-8")
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         second = path.read_text(encoding="utf-8")
 
         assert first == second
@@ -225,11 +249,11 @@ def test_resembling_user_heading_is_preserved() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(EXISTING_FILE, encoding="utf-8")
 
-        sg.update_compass_markdown(PAYLOAD, path, logos_text="- [ ] Fresh logo item")
+        sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
-        assert "## Logos Archive" in text
-        assert "Old logos, kept verbatim." in text
+        assert "## Notes Archive" in text
+        assert "Old notes, kept verbatim." in text
 
 
 # ---------------------------------------------------------------------------
@@ -721,7 +745,7 @@ def test_main_fetches_payload_before_syncing() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
         args = types.SimpleNamespace(
-            compass_path=str(path), no_sync_completed=False, logos_context=""
+            compass_path=str(path), no_sync_completed=False
         )
 
         def fake_sync(path, payload, ui, *, planning=True):
@@ -756,7 +780,7 @@ def test_main_refetches_payload_after_sync_creates_commits() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
-        args = types.SimpleNamespace(compass_path=str(path), no_sync_completed=False, logos_context="")
+        args = types.SimpleNamespace(compass_path=str(path), no_sync_completed=False)
 
         with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
             compass_update, "fetch_platform_shared_goals", side_effect=lambda: next(fetches)
@@ -779,7 +803,7 @@ def test_main_skips_refetch_when_sync_creates_no_commits() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
-        args = types.SimpleNamespace(compass_path=str(path), no_sync_completed=False, logos_context="")
+        args = types.SimpleNamespace(compass_path=str(path), no_sync_completed=False)
 
         def fake_fetch() -> dict:
             fetch_count.append(1)
@@ -839,7 +863,7 @@ def test_parse_ends_goal_block_at_headings() -> None:
 
 
 def test_main_keeps_none_payload_error_path() -> None:
-    args = types.SimpleNamespace(compass_path="/nonexistent/Compass.md", no_sync_completed=True, logos_context="")
+    args = types.SimpleNamespace(compass_path="/nonexistent/Compass.md", no_sync_completed=True)
     with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
         compass_update, "fetch_platform_shared_goals", return_value=None
     ):

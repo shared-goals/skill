@@ -15,12 +15,9 @@ from urllib.parse import urljoin
 from urllib.request import Request, urlopen
 
 from daily_compass_shared import (
-    COMPASS_CONTEXT_STATE_FILE,
     hunger_days,
     load_env_file,
-    load_json_snapshot,
     make_line_context,
-    render_next_steps_from_compass_snapshot,
     split_steps,
 )
 from daily_compass_shared import (
@@ -551,36 +548,7 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any, *, planning
     return created
 
 
-def _read_next_steps(path: Path) -> str:
-    snapshot = load_json_snapshot(COMPASS_CONTEXT_STATE_FILE)
-    if snapshot:
-        next_steps = render_next_steps_from_compass_snapshot(snapshot)
-        if next_steps.strip() and "No next steps yet." not in next_steps:
-            return next_steps.split("\n\n", 1)[1].strip() if "\n\n" in next_steps else next_steps.strip()
-
-    if not path.exists():
-        return ""
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
-
-    out: list[str] = []
-    in_section = False
-    for line in text.splitlines():
-        s = line.strip()
-        if s.startswith("## "):
-            heading = s[3:].strip().lower()
-            if in_section:
-                break
-            in_section = heading == "logos"
-            continue
-        if in_section:
-            out.append(line.rstrip())
-    return "\n".join(out).strip()
-
-
-GENERATED_COMPASS_HEADINGS = ("Logos", "Shared Goals")
+GENERATED_COMPASS_HEADINGS = ("Shared Goals",)
 QUICK_TASKS_HEADING = "Quick Tasks"
 
 _HEADING_RE = re.compile(r"^##\s+.*$", re.MULTILINE)
@@ -595,11 +563,8 @@ def _iter_heading_positions(text: str) -> list[tuple[int, str]]:
     return out
 
 
-def _render_generated_sections(payload: dict[str, Any], next_steps: str) -> dict[str, str]:
-    return {
-        "Logos": f"## Logos\n\n{next_steps}\n",
-        "Shared Goals": f"{render_shared_goals_section(payload).strip()}\n",
-    }
+def _render_generated_sections(payload: dict[str, Any]) -> dict[str, str]:
+    return {"Shared Goals": f"{render_shared_goals_section(payload).strip()}\n"}
 
 
 def _block_text(text: str, start: int, end: int | None) -> str:
@@ -609,17 +574,16 @@ def _block_text(text: str, start: int, end: int | None) -> str:
     return block
 
 
-def update_compass_markdown(payload: dict[str, Any], path: Path, *, logos_text: str | None = None) -> None:
+def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
     """Write generated Compass sections while preserving user-owned content.
 
-    Generated headings are exactly `## Logos` and `## Shared Goals`. Everything
-    else (preamble before the first heading, other `## ` sections with their
-    bodies) is kept verbatim, in place. A generated heading that is missing from
-    the file is inserted with the generated block at the top of the note —
-    after any in-place generated sections, before the first user section —
-    never below user content.
+    The only generated heading is `## Shared Goals`. Everything else (preamble
+    before the first heading, other `## ` sections with their bodies) is
+    user-owned content — kept verbatim, in place.
+    A missing `## Shared Goals` is inserted at the top of the note: right after
+    the preamble, before the first user section — never below user content.
     A file that does not exist yet is bootstrapped with an extra, empty
-    `## Quick Tasks` section after the generated ones.
+    `## Quick Tasks` section after the generated one.
     """
     existing = ""
     existed = False
@@ -630,13 +594,10 @@ def update_compass_markdown(payload: dict[str, Any], path: Path, *, logos_text: 
         except OSError:
             existing = ""
 
-    next_steps = str(logos_text or "").strip() or _read_next_steps(path)
-    if not next_steps:
-        next_steps = "- [ ] No next steps yet."
-    generated = _render_generated_sections(payload, next_steps)
+    generated = _render_generated_sections(payload)
 
     if not existed:
-        markdown = generated["Logos"] + "\n" + generated["Shared Goals"] + "\n## Quick Tasks\n"
+        markdown = generated["Shared Goals"] + "\n## Quick Tasks\n"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(markdown, encoding="utf-8")
         return
@@ -651,8 +612,8 @@ def update_compass_markdown(payload: dict[str, Any], path: Path, *, logos_text: 
         end = headings[index + 1][0] if index + 1 < len(headings) else len(existing)
         if title in remaining:
             # The generated block replaces the existing one, in place. A
-            # heading that merely resembles a generated one (e.g. `## Logos
-            # Archive`) falls through to the user branch below.
+            # A heading that merely resembles a generated one (e.g. `## Shared
+            # Goals Archive`) falls through to the user branch below.
             pieces.append(remaining.pop(title))
             if index + 1 < len(headings):
                 pieces.append("\n")
@@ -660,10 +621,9 @@ def update_compass_markdown(payload: dict[str, Any], path: Path, *, logos_text: 
         pieces.append(_block_text(existing, start, end))
 
     if remaining:
-        # Not every generated heading was present in the file: insert the
-        # missing ones (in canonical order) right after the preamble, before
-        # the first user section.
-        block = "".join(generated[name] + "\n" for name in ("Logos", "Shared Goals") if name in remaining)
+        # `## Shared Goals` was absent from the file: insert it after the
+        # preamble, before the first user section.
+        block = "".join(generated[name] + "\n" for name in GENERATED_COMPASS_HEADINGS if name in remaining)
         insert_at = next(
             (i for i, (_, title) in enumerate(headings) if title not in generated),
             len(headings),

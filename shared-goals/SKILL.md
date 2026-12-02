@@ -133,14 +133,12 @@ It's implemented as daily-compass.py script in this skill.
 
 Morning cron behavior for MVP:
 
-- Morning run outputs only `## Logos` checklist candidates.
+- Morning run outputs the day's focus checklist — into the agent's channel (Telegram), never into the file.
 - The checklist comes from Hermes-generated `AreaContext` output.
-- `update_compass_markdown` (the single Compass.md writer, called by `make compass-update`) regenerates exactly two sections: `## Logos` and `## Shared Goals`. Every other part of the note — preamble, `## Quick Tasks`, any user section — is preserved verbatim in place; a first-generation file is bootstrapped with an empty `## Quick Tasks` section.
-- User-owned checkbox items stay in `## Logos`.
-- Agent candidate recommendations are written in a managed non-checkbox block inside `## Logos`.
+- `update_compass_markdown` (the single Compass.md writer, called by `make compass-update`) regenerates exactly ONE section: `## Shared Goals`. Every other part of the note — preamble, `## Quick Tasks`, any user section — is preserved verbatim in place; a first-generation file is bootstrapped with an empty `## Quick Tasks` section.
 - `## Shared Goals` is fully generated and grouped by `faith`, `will`, `feeling`, `mind`.
 - Completed `[x]` items under a goal are offered as commit proposals (interactive confirm).
-- A task line pasted under a goal that is not a platform step is offered as a planning commit (`done` empty, `next_step` = the goal's remaining steps); if declined or non-interactive, the line moves to `## Quick Tasks` — never silently dropped.
+- A task line pasted under a goal that is not a platform step is offered as a planning commit (`kind=planning`, `done` empty, `next_step` = the goal's remaining steps, minutes default 1); if declined or non-interactive, the line moves to `## Quick Tasks` — never silently dropped.
 - The checkbox is optional in the file: any dash line under a goal headline is a task — the checkbox only marks completion, and the renderer normalizes everything back to `- [ ]`.
 
 ## Area File Format

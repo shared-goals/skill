@@ -156,7 +156,7 @@ def test_platform_unavailable_is_flagged(update_compass: bool, tmp_path, monkeyp
 
     compass_md = tmp_path / "Compass.md"
     compass_md.write_text(
-        "## Logos\n\n- [ ] keep me\n\n## Shared Goals\n\n- Photo #sg-photo hunger:3d\n", encoding="utf-8"
+        "## Day Notes\n\n- [ ] keep me\n\n## Shared Goals\n\n- Photo #sg-photo hunger:3d\n", encoding="utf-8"
     )
     before = compass_md.read_text(encoding="utf-8")
     argv = ["daily-shared-goals-status.py"]

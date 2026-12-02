@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import argparse
 import importlib.util
 import json
 import os
@@ -636,48 +635,17 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertIn("### Mind (never)", text)
         self.assertIn("No goals in this dimension.", text)
 
-    def test_update_compass_markdown_uses_explicit_logos_text(self) -> None:
+    def test_update_compass_markdown_bootstraps_shared_goals_and_quick_tasks(self) -> None:
+        """Bootstrap renders the one generated section plus the Quick Tasks seed."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "Compass.md"
-            sg_module.update_compass_markdown(
-                {"dimensions": []},
-                path,
-                logos_text="- [ ] Follow the generated Logos prompt",
-            )
+            sg_module.update_compass_markdown({"dimensions": []}, path)
 
             text = path.read_text(encoding="utf-8")
 
-        self.assertIn("## Logos", text)
-        self.assertIn("- [ ] Follow the generated Logos prompt", text)
         self.assertIn("## Shared Goals", text)
-
-    def test_compass_update_reads_logos_context(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            context_path = Path(tmp_dir) / "daily-compass-context.json"
-            context_path.write_text(
-                json.dumps(
-                    {
-                        "areas": [
-                            {
-                                "key": "shared-goals",
-                                "lines": [
-                                    {
-                                        "title": "Finance #sg-finance hunger:17d",
-                                        "body": "Fallback body",
-                                        "signal": "Use the generated Finance Logos",
-                                    }
-                                ],
-                            }
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
-            args = argparse.Namespace(logos_context=str(context_path))
-
-            text = compass_update_module._read_logos_text(args)
-
-        self.assertEqual(text, "- [ ] Use the generated Finance Logos")
+        self.assertIn("## Quick Tasks", text)
+        self.assertEqual(len([line for line in text.splitlines() if line.startswith("## ")]), 2)
 
     def test_preview_commit_fields_allows_editing_done_and_next_step(self) -> None:
         with mock.patch("builtins.input", side_effect=["y", "Updated done", "y", "Updated next step"]):

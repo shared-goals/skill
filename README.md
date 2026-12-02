@@ -133,10 +133,6 @@ from the WTD repo `.env` or the shell, resolves `Compass.md` from
 script. Completed checked items can be proposed as commits; commit creation
 remains user-approved.
 
-The WTD target renders `## Logos` from a `daily-compass-context.json` snapshot
-with `--logos-context`. This lets a laptop workflow use a local context file or
-fetch one from an always-on Hermes host over SSH before writing `Compass.md`.
-
 WTD reingest is intentionally not triggered here. Reingest of the public WTD
 text is initiated from the WTD/Text Forge workflow.
 

@@ -489,15 +489,17 @@ When asked to explore or refactor `daily-compass.py`, `daily_compass_shared.py`,
    filtered to `F` (unused imports, unused locals). The residue of a deletion is
    not only the deleted code: it is the import, the fixture field, and the test
    local that existed only to feed it.
-9. `compass-update.py` and `daily-shared-goals-status.py --update-compass`
-   duplicate the interactive completed-task → Commit flow (~120 lines per
-   side, one Rich, one plain input). Rank a unification pass when either side
-   changes, and preserve the plain variant's non-tty guard behavior.
+9. The completed/planning sync flow lives in ONE place:
+   `shared_goals_platform.sync_compass_tasks(path, payload, ui, planning=)`.
+   `compass-update.py` (RichUI) and `daily-shared-goals-status.py` (PlainUI)
+   are thin adapters; new sync behavior goes into the core, never into an
+   adapter, and the plain variant's non-tty guard behavior stays intact.
 10. `update_compass_markdown` in `shared_goals_platform.py` is the single
-    writer of Compass.md and regenerates it from exactly `## Logos` +
-    `## Shared Goals`. A feature that adds user-owned sections to Compass.md
-    must change the writer's section model and add a preservation test —
-    patching a renderer or template alone wipes the content on the next run.
+    writer of Compass.md and regenerates it from exactly ONE section:
+    `## Shared Goals`. Every other part of the note is user-owned. A feature
+    that adds user-owned sections to Compass.md must change the writer's
+    section model and add a preservation test — patching a renderer or
+    template alone wipes the content on the next run.
 
 ## Stop conditions
 

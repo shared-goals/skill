@@ -339,7 +339,10 @@ def run(args: argparse.Namespace, *, ask: Ask | None = None,
 
     if not gaps:
         say(f"  ok    Shared Goals integration configured ({env_path})")
-        return _install_profile(args, values, env_path, runner=runner, say=say)
+        status = _install_profile(args, values, env_path, runner=runner, say=say)
+        if status != EXIT_OK:
+            return status
+        return _offer_alias(args, ask=ask, say=say)
 
     tty = sys.stdin.isatty() if isatty is None else isatty
     if not tty:
@@ -367,8 +370,14 @@ def run(args: argparse.Namespace, *, ask: Ask | None = None,
     status = _install_profile(args, answers, env_path, runner=runner, say=say)
     if status != EXIT_OK:
         return status
-    # The `compass` shell alias: same flow, any terminal. Offered, never forced;
-    # a foreign existing alias is reported and left alone.
+    return _offer_alias(args, ask=ask, say=say)
+
+
+def _offer_alias(args: argparse.Namespace, *, ask: Ask | None = None, say=print) -> int:
+    """The `compass` shell alias: same flow, any terminal. Offered, never
+    forced; a foreign existing alias is reported and left alone. Runs on
+    every setup call — idempotent — so an existing installation gains the
+    alias without re-running the full onboarding."""
     try:
         alias = ensure_shell_alias(args.shell_rc, str(Path(args.workplace).resolve()), ask=ask)
     except Declined:

@@ -136,14 +136,26 @@ def vault(tmp_path):
 
 
 class TestNoNagging:
-    def test_complete_env_is_left_alone(self, workplace, vault):
+    def test_complete_env_is_left_alone(self, workplace, vault, tmp_path):
         env = workplace / ".env"
         env.write_text(FULL_ENV.replace("~/Vault", str(vault)), encoding="utf-8")
         before = env.read_bytes()
-        asker = Asker([])
-        assert setup.run(args_of(env), ask=asker, isatty=True) == 0
-        assert asker.prompts == []
+        # A complete config asks nothing about itself; the alias offer is the
+        # one thing a configured install still asks (declined here).
+        asker = Asker(["n"])
+        assert setup.run(args_of(env, shell_rc=str(tmp_path / ".zshrc")), ask=asker, isatty=True) == 0
         assert env.read_bytes() == before
+        assert not (tmp_path / ".zshrc").exists()
+
+    def test_complete_env_still_offers_the_alias(self, workplace, vault, tmp_path):
+        """A configured installation gains the `compass` alias without
+        re-running the full onboarding — the alias step runs on every setup."""
+        env = workplace / ".env"
+        env.write_text(FULL_ENV.replace("~/Vault", str(vault)), encoding="utf-8")
+        rc_file = tmp_path / ".zshrc"
+        asker = Asker(["y"])
+        assert setup.run(args_of(env, shell_rc=str(rc_file)), ask=asker, isatty=True) == 0
+        assert "alias compass=" in rc_file.read_text(encoding="utf-8")
 
     def test_missing_key_is_reported_when_not_a_terminal(self, workplace, capsys):
         env = workplace / ".env"

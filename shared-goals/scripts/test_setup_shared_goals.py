@@ -74,6 +74,8 @@ class Asker:
                 keys.append(setup.AGENT_KEY_ID_KEY)
             elif "vault" in prompt:
                 keys.append(setup.VAULT_PATH_KEY)
+            elif "alias" in prompt:
+                keys.append("alias")
             else:
                 keys.append("consent")
         return keys
@@ -166,10 +168,11 @@ class TestConsent:
 
     def test_one_question_then_all_three_values(self, workplace, vault):
         env = workplace / ".env"
-        asker = Asker(["y", "https://api.example", "key-77", str(vault)])
+        asker = Asker(["y", "https://api.example", "key-77", str(vault), "n"])
         assert setup.run(args_of(env, no_profile=""), ask=asker, isatty=True) == 0
         assert asker.asked_keys == ["consent", setup.API_URL_KEY,
-                                   setup.AGENT_KEY_ID_KEY, setup.VAULT_PATH_KEY]
+                                   setup.AGENT_KEY_ID_KEY, setup.VAULT_PATH_KEY,
+                                   "alias"]
         values = setup.load_env_file(env)
         assert values[setup.API_URL_KEY] == "https://api.example"
         assert values[setup.AGENT_KEY_ID_KEY] == "key-77"
@@ -178,10 +181,10 @@ class TestConsent:
         """Consent is asked once, but only when something is actually missing."""
         env = workplace / ".env"
         env.write_text(f"{setup.API_URL_KEY}=https://api.example\n", encoding="utf-8")
-        asker = Asker(["y", "key-77", str(vault)])
+        asker = Asker(["y", "key-77", str(vault), "n"])
         assert setup.run(args_of(env, no_profile=""), ask=asker, isatty=True) == 0
         assert asker.asked_keys == ["consent", setup.AGENT_KEY_ID_KEY,
-                                   setup.VAULT_PATH_KEY]
+                                   setup.VAULT_PATH_KEY, "alias"]
 
     def test_ctrl_c_at_a_value_leaves_the_env_untouched(self, workplace):
         env = workplace / ".env"
@@ -323,6 +326,32 @@ class TestVaultProfile:
         assert len(runner.calls) == 1
 
 
+class TestShellAlias:
+    MARKER = "# added by shared-goals setup"
+
+    def test_alias_appended_once_and_idempotent(self, workplace, tmp_path):
+        rc_file = tmp_path / ".zshrc"
+        env = workplace / ".env"
+        env.write_text(FULL_ENV, encoding="utf-8")
+        assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "added"
+        text = rc_file.read_text(encoding="utf-8")
+        assert "alias compass=" in text and self.MARKER in text
+        # Idempotent: a second run replaces, never duplicates.
+        assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "present"
+        assert rc_file.read_text(encoding="utf-8") == text
+
+    def test_alias_declined_writes_nothing(self, workplace, tmp_path):
+        rc_file = tmp_path / ".zshrc"
+        assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "n") == "declined"
+        assert not rc_file.exists()
+
+    def test_existing_foreign_compass_alias_left_alone(self, workplace, tmp_path):
+        rc_file = tmp_path / ".zshrc"
+        rc_file.write_text("alias compass='my own thing'\n", encoding="utf-8")
+        assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "foreign"
+        assert rc_file.read_text(encoding="utf-8") == "alias compass='my own thing'\n"
+
+
 class TestHomeExpansion:
     @pytest.mark.parametrize("given,expected", [
         ("~/Vault", str(pathlib.Path.home()) + "/Vault"),
@@ -350,14 +379,14 @@ class TestCli:
         consent or to invent values the user never offered.
         """
         env = workplace / ".env"
-        asker = Asker(["y", str(vault)])
+        asker = Asker(["y", str(vault), "n"])
         rc = setup.run(
             args_of(env, defaults=[f"{setup.API_URL_KEY}=https://d",
                                   f"{setup.AGENT_KEY_ID_KEY}=k"]),
             ask=asker, runner=Runner(), isatty=True,
         )
         assert rc == 0
-        assert asker.asked_keys == ["consent", setup.VAULT_PATH_KEY]
+        assert asker.asked_keys == ["consent", setup.VAULT_PATH_KEY, "alias"]
         values = setup.load_env_file(env)
         assert values[setup.API_URL_KEY] == "https://d"
         assert values[setup.AGENT_KEY_ID_KEY] == "k"

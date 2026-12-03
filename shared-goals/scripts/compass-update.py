@@ -228,6 +228,7 @@ def main() -> int:
         print("Shared Goals platform unavailable; Compass.md left unchanged.", file=sys.stderr)
         return 1
 
+    created = 0
     if not args.no_sync_completed:
         created = sync_compass_tasks(path, payload, RichUI(console))
         if console:
@@ -241,10 +242,14 @@ def main() -> int:
 
     update_compass_markdown(payload, path)
 
+    # One explicit final line: the operator reads the terminal after the flow
+    # and needs a single-glance verdict of what the run accomplished.
     if console:
-        console.print(f"[green]Updated[/green] {path}")
+        console.print(
+            f"[green]Shared Goals:[/green] {created} commit(s) created, Compass.md updated"
+        )
     else:
-        print(f"Updated {path}")
+        print(f"Shared Goals: {created} commit(s) created, Compass.md updated")
     return 0
 
 

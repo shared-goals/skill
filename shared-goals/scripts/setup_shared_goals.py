@@ -221,6 +221,48 @@ def install_terminal_profile(
     return not any(marker in text for marker in NO_PLUGIN_MARKERS)
 
 
+ALIAS_NAME = "compass"
+ALIAS_MARKER = "# added by shared-goals setup"
+
+
+def _alias_line(workplace: str) -> str:
+    """The alias body: same command the vault terminal profile runs."""
+    text = workplace
+    home = str(Path.home())
+    if text == home:
+        text = "~"
+    elif text.startswith(home + "/"):
+        text = "~/" + text[len(home) + 1 :]
+    return f"alias {ALIAS_NAME}='make -C {text} compass-update'"
+
+
+def ensure_shell_alias(rc_file: str, workplace: str, *, ask: Ask | None = None) -> str:
+    """Offer the `compass` shell alias in the user's rc file.
+
+    Returns: "added" | "present" | "declined" | "foreign". A pre-existing
+    `compass` alias NOT written by this setup is never touched — it is the
+    user's own binding and this tool does not know its meaning.
+    """
+    path = Path(rc_file).expanduser()
+    line = _alias_line(workplace)
+    if path.exists():
+        for raw in path.read_text(encoding="utf-8").splitlines():
+            if raw.startswith(f"alias {ALIAS_NAME}="):
+                if ALIAS_MARKER in raw or line in raw:
+                    return "present"
+                return "foreign"
+            if raw == ALIAS_MARKER:
+                return "present"
+    answer = ask_line(f"Add `{ALIAS_NAME}` shell alias to {path}? [y/N] ", ask=ask)
+    if answer.strip().lower() not in {"y", "yes"}:
+        return "declined"
+    with path.open("a", encoding="utf-8") as handle:
+        if path.exists() and path.stat().st_size > 0:
+            handle.write("\n")
+        handle.write(f"{ALIAS_MARKER}\n{line}\n")
+    return "added"
+
+
 def profile_command(workplace: Path) -> str:
     """The command the vault profile runs.
 
@@ -260,6 +302,8 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
                       help="workplace repo root the vault profile will call make in")
     parser.add_argument("--profile-name", default="Shared Goals",
                       help="Terminal profile name (default: Shared Goals)")
+    parser.add_argument("--shell-rc", default=str(Path.home() / ".zshrc"),
+                      help="Shell rc file for the `compass` alias (default: ~/.zshrc)")
     parser.add_argument("--no-profile", action="store_true",
                       help="write .env only; do not touch the vault")
     parser.add_argument("--default", dest="defaults", action="append", default=[],
@@ -320,7 +364,22 @@ def run(args: argparse.Namespace, *, ask: Ask | None = None,
 
     written = write_answers(env_path, answers)
     say(f"  ok    wrote {len(written)} key(s) to {env_path}")
-    return _install_profile(args, answers, env_path, runner=runner, say=say)
+    status = _install_profile(args, answers, env_path, runner=runner, say=say)
+    if status != EXIT_OK:
+        return status
+    # The `compass` shell alias: same flow, any terminal. Offered, never forced;
+    # a foreign existing alias is reported and left alone.
+    try:
+        alias = ensure_shell_alias(args.shell_rc, str(Path(args.workplace).resolve()), ask=ask)
+    except Declined:
+        alias = "declined"
+    if alias == "added":
+        say(f"  ok    `compass` alias added to {args.shell_rc} (restart your shell or `source` it)")
+    elif alias == "foreign":
+        say("  warn  a foreign `compass` alias already exists — left untouched")
+    elif alias == "present":
+        say("  ok    `compass` alias already present")
+    return EXIT_OK
 
 
 def _consent(*, ask: Ask | None = None) -> bool:

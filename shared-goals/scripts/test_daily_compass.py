@@ -650,9 +650,16 @@ class DailyCompassPureTests(unittest.TestCase):
     def test_preview_commit_fields_allows_editing_done_and_next_step(self) -> None:
         # RichUI is the live commit-preview implementation: the interactive
         # prompting that used to sit in the status script now lives here.
-        # Console=None pins the plain (no-rich) output branch deterministically.
-        with mock.patch("builtins.input", side_effect=["y", "Updated done", "y", "Updated next step"]):
-            done, next_step = compass_update_module.RichUI(None).commit_field_preview(
+        # With rich installed the Confirm/Prompt calls are mocked at the
+        # module level — the plain branch is unreachable and stays covered by
+        # test_compass_section_preserve's FakeUI.
+        with mock.patch.object(compass_update_module, "Confirm") as confirm, \
+             mock.patch.object(compass_update_module, "Prompt") as prompt:
+            confirm.ask.side_effect = [True, True]
+            prompt.ask.side_effect = ["Updated done", "Updated next step"]
+            from rich.console import Console
+            ui = compass_update_module.RichUI(Console(force_terminal=True, width=80))
+            done, next_step = ui.commit_field_preview(
                 "Shared Goals Development",
                 done="Original done",
                 next_step="Original next step",

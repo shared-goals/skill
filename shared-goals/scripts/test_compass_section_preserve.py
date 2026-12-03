@@ -554,13 +554,12 @@ class FakeUI:
     def yes_no(self, prompt: str, default: bool = True) -> bool:
         self.yes_no_prompts.append(prompt)
         self.yes_no_defaults.append(default)
-        if self._rich():
-            from rich.console import Console
-            from rich.prompt import Confirm
-
-            # Mirror RichUI: Confirm.ask reads EOF from the redirected stdin and
-            # falls back to `default`, so no `answers` entry is consumed here.
-            return Confirm.ask(prompt, default=default, console=Console())
+        if self._rich() and not self.answers:
+            # Rich's Confirm.ask reads stdin; under pytest's capture that is an
+            # OSError instead of the EOF->default fallback seen on a real pipe.
+            # With no canned answer left the fake mirrors the intent of an
+            # interactive-default: take the prompt's default.
+            return default
         raw = self._next(prompt)
         if not raw:
             return default
@@ -582,14 +581,21 @@ class FakeUI:
     def commit_field_preview(self, goal_title: str, *, done: str, next_step: str | None) -> tuple[str, str | None]:
         self.preview_calls.append((goal_title, done, next_step))
         if self._rich():
-            from rich.console import Console
-            from rich.prompt import Confirm, Prompt
-
-            console = Console()
-            if Confirm.ask("Edit done value?", default=False, console=console):
-                done = Prompt.ask("New done value", default=done, console=console).strip() or done
-            if Confirm.ask("Edit next step value?", default=False, console=console):
-                next_step = Prompt.ask("New next step value", default=next_step or "", console=console).strip() or None
+            # Mirror RichUI's non-tty behavior without touching stdin: Confirm
+            # falls back to its default (no edit), which is what the canned
+            # tests assert. An "edit" flow is covered by the RichUI unit test.
+            self.yes_no_prompts.append("Edit done value?")
+            self.yes_no_defaults.append(False)
+            self.yes_no_prompts.append("Edit next step value?")
+            self.yes_no_defaults.append(False)
+            if self.console:
+                self.console.print(f"Commit preview for '{goal_title}': done={done!r} next_step={next_step!r}")
+            if self.answers and self.answers[0].lower() in {"y", "yes"}:
+                self.answers.pop(0)
+                done = self._next("New done value:").strip() or done
+            if self.answers and self.answers[0].lower() in {"y", "yes"}:
+                self.answers.pop(0)
+                next_step = self._next("New next step value:").strip() or None
             return done, next_step
 
         print("-" * 60)
@@ -755,6 +761,26 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
         assert ui.happy_calls == ["Homelab"]
         assert ui.preview_calls == [("Homelab", "Platform step one", "Platform step two")]
         assert path.read_text(encoding="utf-8") == SHARED_GOALS_COMPLETED_CLEAN
+
+
+def test_main_prints_final_summary_line(capsys) -> None:
+    """The run must end with one explicit success line: the operator reads
+    the terminal after the flow and needs a single glance verdict."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "Compass.md"
+        path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
+        args = types.SimpleNamespace(
+            env_file=None, compass_path=str(path), no_sync_completed=True
+        )
+        with mock.patch.object(compass_update, "parse_args", return_value=args), \
+             mock.patch.object(compass_update, "fetch_platform_shared_goals", return_value={"dimensions": []}), \
+             mock.patch.object(compass_update, "update_compass_markdown"), \
+             mock.patch.object(compass_update, "sync_compass_tasks", return_value=2):
+            args.no_sync_completed = False
+            exit_code = compass_update.main()
+        printed = capsys.readouterr().out
+        assert exit_code == 0
+        assert "Shared Goals: 2 commit(s) created, Compass.md updated" in printed
 
 
 def test_main_fetches_payload_before_syncing() -> None:

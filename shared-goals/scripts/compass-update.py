@@ -31,6 +31,14 @@ except Exception:  # pragma: no cover - graceful fallback when rich is absent.
 
 
 def _default_compass_path() -> Path:
+    """Compass.md inside the private vault.
+
+    Read from the environment only: the caller resolves .env (the workplace
+    `make compass-update` reads it with env_file and passes the vault here), so
+    this script stays free of any particular .env location — it asks for the
+    vault, it does not go looking for one. An unset vault falls back to $HOME,
+    which keeps the script usable on a machine that was never onboarded.
+    """
     obsidian_root = Path.home()
     env_vault = os.environ.get("OBSIDIAN_VAULT_PATH", "").strip()
     if env_vault:

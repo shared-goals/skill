@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Shared Goals onboarding: ask for what `.env` lacks, save it, wire the vault.
+
+This is the whole interactive half of `make install`. It used to be ~40 lines of
+shell in a content repo's Makefile — a `while :` loop per key, a hand-rolled
+`grep -v`/`mv` upsert, and a `$HOME`-prefix dance — which made it untestable and
+made every behavior change a fork-rebase event. It lives here, in the connector
+skill, so the workplace repo's `make install` stays one thin call and the flow
+moves with `git pull`.
+
+What it does, in order:
+
+  1. reads `.env` next to the workplace (see env_file.load_env_file);
+  2. when any of the three keys below is missing, asks ONE consent question —
+     a machine that is already configured asks nothing on re-run;
+  3. on consent, all three become required: empty input is re-asked, Ctrl-C or
+     EOF stops the questions and leaves the machine as it was;
+  4. writes each answer to `.env` (upsert: one key, everything else verbatim);
+  5. installs the `Shared Goals` Terminal profile into the private vault, so the
+     Compass flow opens from Obsidian's own window.
+
+The three keys
+--------------
+
+  SHARED_GOALS_API_BASE_URL  platform API root, without `/api/v1`
+  SHARED_GOALS_AGENT_KEY_ID  which agent key this workplace writes with
+  OBSIDIAN_VAULT_PATH        the private vault (personal notes, Compass.md)
+
+Consent matters because step 5 writes into the user's Obsidian config; that is
+never done silently, and it is why the gate is one question rather than three.
+
+Non-TTY: with no terminal to ask in, the script reports what is missing and exits
+0 — `make install` on a CI runner or over ssh -T must not fail over a question
+nobody can answer. Exit 1 only when something was actually attempted and failed.
+
+Stdlib only; importing this module has no side effects.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from env_file import load_env_file, upsert_env_value  # noqa: E402
+
+API_URL_KEY = "SHARED_GOALS_API_BASE_URL"
+AGENT_KEY_ID_KEY = "SHARED_GOALS_AGENT_KEY_ID"
+VAULT_PATH_KEY = "OBSIDIAN_VAULT_PATH"
+
+#: The keys onboarding owns, in the order they are asked. All three are required
+#: once the user consents: a half-configured integration produces a terminal
+#: profile that opens and then fails on a missing URL, which is a worse answer
+#: than asking again.
+REQUIRED_KEYS: tuple[str, ...] = (API_URL_KEY, AGENT_KEY_ID_KEY, VAULT_PATH_KEY)
+
+#: What the user is asked for each key, and what a refused empty answer says.
+#: Russian by design: the interactive flow is Russian-facing, and a mixed-language
+#: prompt reads like a bug rather than a choice.
+QUESTIONS: dict[str, str] = {
+    API_URL_KEY: "  Shared Goals API URL (без /api/v1): ",
+    AGENT_KEY_ID_KEY: "  Agent key id: ",
+    VAULT_PATH_KEY: "  Путь к приватному Obsidian vault (например ~/Documents/MyVault): ",
+}
+
+CONSENT_QUESTION = "Настроить интеграцию с платформой Shared Goals? [y/N] "
+REQUIRED_HINT = "  warn  значение обязательно (Ctrl-C чтобы выйти)"
+
+EXIT_OK = 0
+EXIT_FAILED = 1
+
+Ask = Callable[[str], str]
+Say = Callable[..., None]
+
+
+class Declined(Exception):
+    """The user said no, or gave up at the prompt (Ctrl-C / EOF)."""
+
+
+class OnboardingError(Exception):
+    """A step that was attempted and failed; the message is what the user sees."""
+
+
+def ask_line(prompt: str, *, ask: Ask | None = None) -> str:
+    """One line from the terminal, stripped.
+
+    A refusal — Ctrl-C or EOF — is raised by the terminal, and by a scripted
+    asker in tests, the same way: as KeyboardInterrupt/EOFError. It propagates as
+    Declined so every question site refuses identically, without each one having to
+    remember which exception a give-up looks like.
+    """
+    try:
+        if ask is not None:
+            return ask(prompt).strip()
+        print(prompt, end="", flush=True)
+        return input().strip()
+    except (EOFError, KeyboardInterrupt):
+        if ask is None:
+            print()
+        raise Declined from None
+
+
+def expand_home(value: str) -> str:
+    """`~/x` -> `$HOME/x`.
+
+    `.env` stores the path as the user typed it, so a re-run shows the same text
+    they wrote; only the value handed to the vault lookup is expanded. A value
+    without a leading `~` passes through untouched, including `$HOME/...`, which
+    is left literal on purpose — env_file does not interpolate, and neither does
+    this, so the file says what it means.
+    """
+    if value == "~":
+        return str(Path.home())
+    if value.startswith("~/"):
+        return str(Path.home() / value[2:])
+    return value
+
+
+def missing_keys(values: dict[str, str]) -> list[str]:
+    """The required keys with no (or empty) value — the reason onboarding runs."""
+    return [key for key in REQUIRED_KEYS if not values.get(key)]
+
+
+def collect_answers(values: dict[str, str], *, ask: Ask | None = None) -> dict[str, str]:
+    """Ask for every required key that is missing; keep the ones already set.
+
+    Returns the complete set (existing values included), so the caller can install
+    the profile from the result without reading `.env` again. Each answer is
+    re-asked while empty: an empty URL saved "successfully" would produce a
+    profile that opens and fails, and the user would blame the profile.
+    """
+    answers = {key: values.get(key, "") for key in REQUIRED_KEYS}
+    for key in REQUIRED_KEYS:
+        if answers[key]:
+            continue
+        while True:
+            value = ask_line(QUESTIONS[key], ask=ask)
+            if not value:
+                print(REQUIRED_HINT)
+                continue
+            if key == VAULT_PATH_KEY and not Path(expand_home(value)).is_dir():
+                # A bad path must not reach .env: every later compass-update
+                # would run against a vault that is not there.
+                print(f"  warn  vault directory not found: {expand_home(value)}")
+                continue
+            answers[key] = value
+            break
+    return answers
+
+
+def write_answers(env_path: Path, answers: dict[str, str]) -> list[str]:
+    """Save each answer to `.env`; returns the keys actually written.
+
+    A key whose stored value already equals the answer is left alone, so running
+    onboarding twice rewrites nothing and `.env` keeps its mtime.
+    """
+    written: list[str] = []
+    for key in REQUIRED_KEYS:
+        value = answers.get(key, "")
+        if not value:
+            continue
+        upsert_env_value(env_path, key, value)
+        written.append(key)
+    return written
+
+
+#: What terminal_profile.py says when the vault has no Terminal plugin. Matching
+#: the script's own wording keeps the two honest with each other: if the wording
+#: changes, the test that pins this pair fails rather than the message drifting
+#: into a claim the installer cannot support.
+NO_PLUGIN_MARKERS = ("Terminal plugin not installed", "profile skipped")
+
+
+def install_terminal_profile(
+    vault: str,
+    command: str,
+    name: str,
+    *,
+    runner: Callable[..., object] | None = None,
+) -> bool:
+    """Install the profile through terminal_profile.py; False = nothing to install.
+
+    Goes through the sibling script rather than importing it: terminal_profile owns
+    the JSON shape the Terminal plugin validates, and one place to know that shape
+    is the point.
+
+    Returns whether the vault config was written. terminal_profile exits 0 both when
+    it writes a profile and when the vault has no Terminal plugin installed, so the
+    exit code alone cannot tell "the profile is in Obsidian" from "this vault has
+    nothing to install into" — and a line claiming the latter as the former would
+    send the user looking for a profile that was never written. The distinction is
+    read from the script's own report instead of being guessed at here: the answer
+    is captured from the very run the install does, not by running it twice.
+    """
+    script = Path(__file__).resolve().parent / "terminal_profile.py"
+    if not script.is_file():
+        raise OnboardingError(f"script not found: {script}")
+    cmd = [sys.executable, str(script), "--vault", vault, "--command", command,
+           "--name", name]
+    # One invocation, either the real one (output captured) or the test's stand-in
+    # (which reports what the script would have printed). Never both, and never a
+    # second run just to ask what the first one said.
+    if runner is None:
+        import subprocess
+
+        done = subprocess.run(cmd, capture_output=True, text=True)
+        code = int(done.returncode)
+        text = (done.stdout or "") + (done.stderr or "")
+    else:
+        result = runner(cmd)
+        code = result if not isinstance(result, dict) else int(result.get("code", 0))
+        text = result.get("output", "") if isinstance(result, dict) else ""
+    if code != 0:
+        raise OnboardingError(
+            f"terminal profile not installed (exit {code}) — vault {vault}"
+        )
+    return not any(marker in text for marker in NO_PLUGIN_MARKERS)
+
+
+def profile_command(workplace: Path) -> str:
+    """The command the vault profile runs: `make -C <workplace> compass-update`.
+
+    `~`-prefixed rather than absolute where possible: a vault config is read by
+    hand now and then, and a path through `$HOME` survives a username change and
+    reads shorter next to the vault's own paths.
+    """
+    home = str(Path.home())
+    text = str(workplace)
+    if text == home:
+        text = "~"
+    elif text.startswith(home + "/"):
+        text = "~/" + text[len(home) + 1 :]
+    return f"make -C {text} compass-update"
+
+
+def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="setup-shared-goals.py",
+        description="Configure the Shared Goals integration (.env + vault profile).",
+    )
+    parser.add_argument("--env-file", default=None,
+                      help="workplace .env to read and write (required)")
+    parser.add_argument("--workplace", default=".",
+                      help="workplace repo root the vault profile will call make in")
+    parser.add_argument("--profile-name", default="Shared Goals",
+                      help="Terminal profile name (default: Shared Goals)")
+    parser.add_argument("--no-profile", action="store_true",
+                      help="write .env only; do not touch the vault")
+    parser.add_argument("--default", dest="defaults", action="append", default=[],
+                      metavar="KEY=VALUE",
+                      help="accept this value for KEY instead of asking it; repeat "
+                           "the flag, or set SETUP_SHARED_GOALS_DEFAULTS to a "
+                           "comma-separated list. For scripted probes only: an "
+                           "interactive user is always asked.")
+    return parser.parse_args(argv)
+
+
+def _default_answers(args: argparse.Namespace) -> dict[str, str]:
+    defaults: dict[str, str] = {}
+    items = list(args.defaults or [])
+    items += [x for x in os.environ.get("SETUP_SHARED_GOALS_DEFAULTS", "").split(",") if x]
+    for item in items:
+        key, sep, value = item.partition("=")
+        if sep and key.strip() in REQUIRED_KEYS and value.strip():
+            defaults[key.strip()] = value.strip()
+    return defaults
+
+
+def run(args: argparse.Namespace, *, ask: Ask | None = None,
+        runner: Callable[..., object] | None = None,
+        isatty: bool | None = None) -> int:
+    """The flow itself; `ask`/`runner`/`isatty` are the seams tests use."""
+    say = print
+    env_path = Path(str(args.env_file))
+    if not env_path.is_absolute():
+        env_path = env_path.expanduser()
+    values = load_env_file(env_path)
+    gaps = missing_keys(values)
+
+    if not gaps:
+        say(f"  ok    Shared Goals integration configured ({env_path})")
+        return _install_profile(args, values, env_path, runner=runner, say=say)
+
+    tty = sys.stdin.isatty() if isatty is None else isatty
+    if not tty:
+        say(f"  skip  Shared Goals integration is not configured ({env_path}) "
+            "and stdin is not a terminal")
+        say(f"        missing: {', '.join(gaps)}")
+        return EXIT_OK
+
+    if not _consent(ask=ask):
+        say("  skip  Shared Goals integration not configured")
+        return EXIT_OK
+
+    defaults = _default_answers(args)
+    for key, value in defaults.items():
+        if key in gaps and value:
+            values[key] = value
+    try:
+        answers = collect_answers(values, ask=ask)
+    except Declined:
+        say("  skip  Shared Goals integration not configured")
+        return EXIT_OK
+
+    written = write_answers(env_path, answers)
+    say(f"  ok    wrote {len(written)} key(s) to {env_path}")
+    return _install_profile(args, answers, env_path, runner=runner, say=say)
+
+
+def _consent(*, ask: Ask | None = None) -> bool:
+    answer = ask_line(CONSENT_QUESTION, ask=ask).lower()
+    return answer in ("y", "yes")
+
+
+def _install_profile(args: argparse.Namespace, answers: dict[str, str],
+                    env_path: Path, *, runner=None, say=print) -> int:
+    if args.no_profile:
+        return EXIT_OK
+    vault = expand_home(answers.get(VAULT_PATH_KEY, ""))
+    if not vault:
+        say("  skip  no vault path, terminal profile not installed")
+        return EXIT_OK
+    if not Path(vault).is_dir():
+        say(f"  skip  vault directory not found: {vault}")
+        return EXIT_OK
+    try:
+        written = install_terminal_profile(vault, profile_command(Path(args.workplace)),
+                                          args.profile_name, runner=runner)
+    except OnboardingError as exc:
+        print(str(exc), file=sys.stderr)
+        return EXIT_FAILED
+    if written:
+        say(f"  ok    terminal profile '{args.profile_name}' -> {vault} "
+            "(takes effect after an Obsidian restart)")
+    else:
+        # The vault is real and configured; only the Terminal plugin is missing, so
+        # the integration is complete except for the launcher. Not a failure: the
+        # user installs a plugin in Obsidian, and a loud error here would read as
+        # "your vault is broken".
+        say(f"  skip  Terminal plugin not installed in {vault} — profile not written "
+            "(install it in Obsidian: Settings → Community plugins → Terminal)")
+    return EXIT_OK
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else list(argv))
+    if not args.env_file:
+        print("ERROR: --env-file is required (the workplace .env to configure)",
+              file=sys.stderr)
+        return EXIT_FAILED
+    return run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

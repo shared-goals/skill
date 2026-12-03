@@ -140,6 +140,29 @@ Morning cron behavior for MVP:
 - Completed `[x]` items under a goal are offered as commit proposals (interactive confirm).
 - A task line pasted under a goal that is not a platform step is offered as a planning commit (`kind=planning`, `done` empty, `next_step` = the goal's remaining steps, minutes default 1); if declined or non-interactive, the line moves to `## Quick Tasks` — never silently dropped.
 - Any non-empty content line under a goal headline is a task — bullet, checkbox, tab indent or bare text; nothing a user types under a goal may be invisible to the parser (an invisible line is silently wiped by regeneration). The checkbox only marks completion, and the renderer normalizes everything back to `- [ ]`.
+- The vault-side launcher: the workplace repo's thin `make shared-goals-profile` target delegates to `scripts/setup_shared_goals.py`, which owns the whole onboarding: a consent gate (default No), three REQUIRED values (instance URL, agent key id, private vault path) with re-ask on empty, `.env` upsert through `env_file.py`, idempotent re-runs, a non-tty skip, and finally the `Shared Goals` terminal profile installed into the vault's Terminal plugin (via `terminal_profile.py`). The profile must mirror the plugin's own written shape exactly (string `successExitCodes`, key order — the plugin validates strictly); the installer keeps a one-time `.bak` and skips silently when the plugin is absent. The plugin reads its config at startup — a profile installed while Obsidian is running takes effect after a restart.
+
+## Workplace and vault (user-side model)
+
+The user's workspace is two-part, and both parts live in Obsidian: a **public
+workplace** — a clone of the forkable text repository (content + Makefile/CI
+machinery, edited in Obsidian with a terminal extension) — and a **private
+vault** with personal notes and `Compass.md`, never published. The difference
+between the parts is publishability, not "Obsidian vs non-Obsidian".
+
+⛔ PITFALL: operator-facing make targets (`compass-update`,
+`shared-goals-profile`, the install onboarding) live in the WORKPLACE repo,
+never in this skill repo — a fork user receives the whole machinery by forking
+the workplace, so extracting a workplace target into the skill repo creates a
+second entry (DRY regression) and breaks the fork story. This skill repo
+carries connector LOGIC only.
+
+`make install` links the two parts only with explicit consent: when `.env`
+lacks any of API URL / agent key id / private vault path, it asks one gate
+question; on yes, all three become REQUIRED (empty input re-asked), are saved
+to `.env`, and the `Shared Goals` terminal profile is installed into the
+vault. Non-TTY runs skip silently; a re-run on a configured machine asks
+nothing.
 
 ## Area File Format
 

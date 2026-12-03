@@ -222,11 +222,18 @@ def install_terminal_profile(
 
 
 def profile_command(workplace: Path) -> str:
-    """The command the vault profile runs: `make -C <workplace> compass-update`.
+    """The command the vault profile runs.
 
-    `~`-prefixed rather than absolute where possible: a vault config is read by
-    hand now and then, and a path through `$HOME` survives a username change and
-    reads shorter next to the vault's own paths.
+    The vault's Terminal opens a NON-interactive shell: it carries none of the
+    user's PATH setup, so `uv` (installed via Homebrew or the astral
+    installer) is invisible to a bare `make`. The command therefore bootstraps
+    the two standard uv locations itself: `~/.local/bin` (astral installer
+    convention) and the Homebrew environment (both Mac prefixes; a no-op
+    elsewhere). An already-initialized environment is unaffected.
+
+    `~`-prefixed workplace where possible: a vault config is read by hand now
+    and then, and a path through `$HOME` survives a username change and reads
+    shorter next to the vault's own paths.
     """
     home = str(Path.home())
     text = str(workplace)
@@ -234,7 +241,12 @@ def profile_command(workplace: Path) -> str:
         text = "~"
     elif text.startswith(home + "/"):
         text = "~/" + text[len(home) + 1 :]
-    return f"make -C {text} compass-update"
+    env_init = (
+        'export PATH="$HOME/.local/bin:$PATH"; '
+        'eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null '
+        '|| /usr/local/bin/brew shellenv 2>/dev/null)"; '
+    )
+    return f"{env_init}make -C {text} compass-update"
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:

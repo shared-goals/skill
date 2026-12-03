@@ -240,10 +240,18 @@ class TestEnvFileStaysUserOwned:
 
 
 class TestVaultProfile:
-    def test_profile_command_is_home_relative(self, monkeypatch):
+    ENV_INIT = (
+        'export PATH="$HOME/.local/bin:$PATH"; '
+        'eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null '
+        '|| /usr/local/bin/brew shellenv 2>/dev/null)"; '
+    )
+
+    def test_profile_command_bootstraps_uv_locations_and_is_home_relative(self, monkeypatch):
+        # The vault's Terminal is a non-interactive shell without the user's
+        # PATH: the command must bootstrap the standard uv locations itself.
         monkeypatch.setattr(setup.Path, "home", lambda: pathlib.Path("/home/ana"))
         assert setup.profile_command(pathlib.Path("/home/ana/work/text")) == (
-            "make -C ~/work/text compass-update"
+            f"{self.ENV_INIT}make -C ~/work/text compass-update"
         )
 
     def test_profile_call_carries_vault_name_and_command(self, vault):

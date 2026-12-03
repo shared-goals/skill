@@ -35,6 +35,17 @@ This repo is the Hermes client connector for the Shared Goals platform. It does
 not publish WTD, build the public site, or own WTD reingest; those belong to the
 text repository and Text Forge tooling.
 
+On the user side the workspace itself is two-part, and both parts live in
+Obsidian: a **public workplace** — a clone of the forkable text repository
+(essay content + Makefile/CI machinery, edited in Obsidian with a terminal
+extension) — and a **private vault** with personal notes and `Compass.md`,
+which is never published. A `make install` in the workplace can link the two,
+interactively and only with explicit consent: it stores the instance URL,
+agent key id and private vault path in a local `.env` and installs a terminal
+profile into the vault so the interactive Compass update flow can be launched
+from the vault's own Obsidian window. The workplace repository never reads or
+writes anything in the private vault beyond `Compass.md`.
+
 ```mermaid
 flowchart LR
 		Compass["Private Compass.md<br/>local Obsidian note"]

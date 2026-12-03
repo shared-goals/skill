@@ -18,6 +18,8 @@ from shared_goals_platform import (
     update_compass_markdown,
 )
 
+from daily_compass_shared import load_env_file
+
 try:
     from rich.console import Console
     from rich.prompt import Confirm, IntPrompt, Prompt
@@ -192,6 +194,12 @@ def parse_args() -> argparse.Namespace:
         help="Compass markdown path",
     )
     parser.add_argument(
+        "--env-file",
+        default=None,
+        help="Workplace .env with SHARED_GOALS_API_BASE_URL / SHARED_GOALS_AGENT_KEY_ID "
+        "(loaded before fetching; without it the Hermes .env is the fallback)",
+    )
+    parser.add_argument(
         "--no-sync-completed",
         action="store_true",
         help="Do not prompt for commit creation from completed tasks",
@@ -202,6 +210,13 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     console = Console() if Console is not None else None
+
+    # The vault-side flow runs in shells without the workplace environment;
+    # the platform fetch must see the workplace .env before it looks anywhere
+    # else (fetch_platform's own fallback is the Hermes .env, which carries no
+    # Shared Goals keys on a user's machine).
+    if getattr(args, "env_file", None):
+        load_env_file(Path(args.env_file).expanduser())
 
     requested_path = Path(args.compass_path).expanduser()
     path = _resolve_compass_path(args.compass_path)

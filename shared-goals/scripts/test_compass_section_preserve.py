@@ -848,6 +848,42 @@ def test_parse_strips_bold_markers_from_goal_title() -> None:
     assert parsed[0]["goal_title"] == "Photo"
 
 
+def test_env_file_option_loads_workplace_env_before_fetch(monkeypatch, tmp_path) -> None:
+    """`--env-file` must feed the platform fetch: the vault-side flow runs in
+    shells whose environment lacks the workplace .env, and fetch_platform falls
+    back to the Hermes .env, which does not carry Shared Goals keys."""
+    import argparse as _argparse
+    import os as _os
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        'SHARED_GOALS_API_BASE_URL="http://probe.example"\n'
+        'SHARED_GOALS_AGENT_KEY_ID="probe-key"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("SHARED_GOALS_API_BASE_URL", raising=False)
+    monkeypatch.delenv("SHARED_GOALS_AGENT_KEY_ID", raising=False)
+
+    args = _argparse.Namespace(
+        env_file=str(env_file),
+        compass_path=str(tmp_path / "Compass.md"),
+        no_sync_completed=True,
+    )
+    captured: dict[str, str] = {}
+
+    def fake_fetch() -> dict:
+        captured["url"] = _os.environ.get("SHARED_GOALS_API_BASE_URL", "")
+        captured["key"] = _os.environ.get("SHARED_GOALS_AGENT_KEY_ID", "")
+        return {"dimensions": []}
+
+    monkeypatch.setattr(compass_update, "parse_args", lambda: args)
+    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", fake_fetch)
+    monkeypatch.setattr(compass_update, "update_compass_markdown", lambda payload, path: None)
+
+    assert compass_update.main() == 0
+    assert captured == {"url": "http://probe.example", "key": "probe-key"}
+
+
 def test_parse_accepts_any_content_line_under_a_goal() -> None:
     """Any non-empty line under a goal headline is a task — bullet, checkbox,
     tab indent or bare text. Nothing a user types under a goal may be silently

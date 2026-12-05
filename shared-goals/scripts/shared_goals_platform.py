@@ -434,6 +434,11 @@ def _sync_planning_only_goal(
     """
     goal_id = str(goal["goal_id"])
     title = str(goal["goal_title"])
+    # Show what is being offered before asking: a question about invisible
+    # lines cannot be answered responsibly.
+    ui.note(f"New candidate line(s) for '{title}':")
+    for line in user_lines:
+        ui.note(f"  - {line}")
     prompt = f"Add {len(user_lines)} line(s) to '{title}' next steps?"
     if not ui.yes_no(prompt, default=True):
         # Lines are already in move_list (pre-seeded): declined means they move

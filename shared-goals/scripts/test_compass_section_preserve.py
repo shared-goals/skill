@@ -644,6 +644,42 @@ def _payload_with_contract() -> dict:
     }
 
 
+def test_sync_shows_candidate_lines_before_the_add_question() -> None:
+    """The Add-N-lines question must not be about invisible content: the
+    candidate lines are printed first, only then is the question asked."""
+
+    class OrderUI(FakeUI):
+        def __init__(self, answers):
+            super().__init__(answers=answers)
+            self.events = []
+
+        def note(self, message):
+            self.events.append(("note", message))
+            super().note(message)
+
+        def yes_no(self, prompt, default=True):
+            self.events.append(("ask", prompt))
+            return super().yes_no(prompt, default)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "Compass.md"
+        path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
+        ui = OrderUI(answers=["y"])
+
+        with mock.patch.object(sg, "fetch_active_contracts", return_value=_contracts("#sg-finance")), mock.patch.object(
+            sg, "create_commit"
+        ), mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
+            sg.sync_compass_tasks(path, _payload_with_contract(), ui)
+
+        shown = [e for e in ui.events if e[0] == "note"]
+        asked = [i for i, e in enumerate(ui.events) if e[0] == "ask"]
+        assert shown, "no candidate lines were shown"
+        assert "Add quick backup" in "\n".join(text for _, text in shown)
+        # The lines appear before the first Add-question.
+        first_note = ui.events.index(shown[0])
+        assert first_note < asked[0]
+
+
 def test_sync_prompts_and_creates_planning_commit_for_user_added_lines() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"

@@ -92,8 +92,13 @@ are available in the environment or `~/.hermes/.env`:
 - `SHARED_GOALS_API_BASE_URL`
 - `SHARED_GOALS_AGENT_KEY_ID`
 
-Implemented endpoints:
+Implemented endpoints — EVERY `/api/v1` route requires the `X-Agent-Key-Id`
+header; a missing or deactivated key answers `401` (uniform contract, never a
+422 validation error):
 
+- `GET /api/v1/goals` → catalog search over PUBLIC goals only — `personal` and
+  `invite` goals never appear in it, not even under a matching query; join a
+  non-public goal by exact goal id through the contract POST below
 - `GET /api/v1/compass/next-steps` → active joined-contract `next_step` items
 - `GET /api/v1/compass/shared-goals` → dimension-grouped goals with hunger days (the Compass.md payload)
 - `GET /api/v1/contracts` → active contracts
@@ -138,7 +143,8 @@ Morning cron behavior for MVP:
 - `update_compass_markdown` (the single Compass.md writer, called by `make compass-update`) regenerates exactly ONE section: `## Shared Goals`. Every other part of the note — preamble, `## Quick Tasks`, any user section — is preserved verbatim in place; a first-generation file is bootstrapped with an empty `## Quick Tasks` section.
 - `## Shared Goals` is fully generated and grouped by `faith`, `will`, `feeling`, `mind`.
 - Completed `[x]` items under a goal are offered as commit proposals (interactive confirm).
-- A task line pasted under a goal that is not a platform step is offered as a planning commit (`kind=planning`, `done` empty, `next_step` = the goal's remaining steps, minutes default 1); if declined or non-interactive, the line moves to `## Quick Tasks` — never silently dropped.
+- The interactive flow renders through `rich` (a declared dependency of `scripts/`) and ends with one explicit success line — `Shared Goals: N commit(s) created, Compass.md updated` — the operator reads the terminal after the flow and needs a single-glance verdict.
+- A task line pasted under a goal that is not a platform step is offered as a planning commit (`kind=planning`, `done` empty, `next_step` = the goal's remaining steps, minutes default 1). The candidate lines are SHOWN first, only then comes the Add-question — a question about invisible content cannot be answered. If declined or non-interactive, the line moves to `## Quick Tasks` — never silently dropped.
 - Any non-empty content line under a goal headline is a task — bullet, checkbox, tab indent or bare text; nothing a user types under a goal may be invisible to the parser (an invisible line is silently wiped by regeneration). The checkbox only marks completion, and the renderer normalizes everything back to `- [ ]`.
 - The vault-side launcher: the workplace repo's thin `make shared-goals-profile` target delegates to `scripts/setup_shared_goals.py`, which owns the whole onboarding: a consent gate (default No), three REQUIRED values (instance URL, agent key id, private vault path) with re-ask on empty, `.env` upsert through `env_file.py`, idempotent re-runs, a non-tty skip, and finally the `Shared Goals` terminal profile installed into the vault's Terminal plugin (via `terminal_profile.py`). The profile must mirror the plugin's own written shape exactly (string `successExitCodes`, key order — the plugin validates strictly); the installer keeps a one-time `.bak` and skips silently when the plugin is absent. The plugin reads its config at startup — a profile installed while Obsidian is running takes effect after a restart.
 
@@ -161,8 +167,16 @@ carries connector LOGIC only.
 lacks any of API URL / agent key id / private vault path, it asks one gate
 question; on yes, all three become REQUIRED (empty input re-asked), are saved
 to `.env`, and the `Shared Goals` terminal profile is installed into the
-vault. Non-TTY runs skip silently; a re-run on a configured machine asks
-nothing.
+vault. Non-TTY runs skip silently. The `compass` shell alias
+(`alias compass='make -C <workplace> compass-update'`, written behind a marker
+comment) is offered on EVERY setup run — idempotent, declined by default, and
+a foreign existing `compass` alias is reported and never touched — so a
+configured machine still gets the offer without re-running onboarding.
+
+⛔ PITFALL: an idempotent offer-step must run on EVERY path out of the setup
+flow. An "already configured" short-circuit that returns before the offer
+leaves every existing installation forever without the feature — only value
+collection may be skipped when the config is complete.
 
 ## Area File Format
 
@@ -235,6 +249,21 @@ Debug a bad or degraded Daily Compass run from the trace log, not from the sent 
    and it feeds hunger like any commit — the user's stance: a small step
    toward the goal beats nothing. Planning minutes are prompted with default
    1: blank must not mean zero, because zero would make it not-work.
+11. Interactive sync tests and probes must force the tty: `sync_compass_tasks`
+   gates every prompt on `sys.stdin.isatty()`, so without a forced tty the
+   flow silently takes the non-interactive path (no questions, lines just move
+   to `## Quick Tasks`, exit 0). Build probe Compass.md files by rendering
+   with `update_compass_markdown` and injecting lines into THAT text —
+   hand-written fixture-style headlines (`**Title** #tag`) do not match the
+   live renderer shape (`- **Title #tag hunger:0d**`), parse to zero goals,
+   and the failure is silent.
+12. With `rich` a declared dependency, a test fake must not call the real
+   `Confirm`/`Prompt` — pytest's stdin capture raises OSError instead of the
+   EOF-to-default fallback a real pipe shows; answer through the fake's
+   canned-answer seam. Pin prompt ORDER with an event-recording subclass (one
+   shared `events` list for notes and asks) — two parallel lists cannot
+   assert that lines are shown before the question. Capture rich output with
+   `capsys`; a mocked `sys.stdout` misses `console.print`.
 
 ## Instance deploy notes
 

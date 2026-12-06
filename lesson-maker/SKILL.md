@@ -249,12 +249,8 @@ a generic summary.
   memory or repository descriptions.
 - HTML must be self-contained except for optional external fonts.
 - Dark theme is mandatory.
-- Send the generated file; do not merely describe where it was saved.
-- A `MEDIA:` tag alone is not a verified delivery: from CLI/non-gateway
-  interfaces it is not intercepted (prints as literal text), and elsewhere it
-  proves nothing about the send. Deliver via the Bot API `sendDocument` with
-  caption, and verify the response for `"ok": true` and
-  `result.document.file_name` before claiming success.
+- Send the generated file; do not merely describe where it was saved
+  (delivery verification is the Output contract above).
 - Before delivering, mechanically scan the generated HTML for mixed-script
   artifacts (CJK codepoints, Latin letters inside Cyrillic words, stray
   punctuation inside «» quotes). Assembling a long lesson reliably leaks

@@ -87,6 +87,10 @@ with `>`. Nothing to grade, no points, no gamification.
   then the block gets skipped entirely.
 - Skipping the log step on a clean message: the log keeps only bad days and every
   trend inflates.
+- In long multi-task sessions the log step falls off after the first context-heavy
+  stretch. At session end, reconcile: every English message of the session should
+  have a log row — log the missed ones in one batch (one entry per message, correct
+  word counts), not only the corrected ones, or the week's rate understates activity.
 - The error log lives in `references/errors.jsonl`; `references/` is gitignored by
   repo convention. Never move the log into tracked files — it is personal data.
 - The skill loader is cached per session — an edit to this file takes effect in

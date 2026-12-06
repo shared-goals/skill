@@ -154,28 +154,23 @@ For every important source idea, create a small concept bundle containing:
 - synonyms and related concepts;
 - contrasts and questions implied by the idea.
 
-Use `hindsight_recall` with the `wtd` tag only as a coarse candidate search:
-it returns fragmented facts, often mixed with unrelated history, so treat it
-as raw material, never as the final synthesis.
+Use `hindsight_recall` (the only Hindsight retrieval layer — never reflect)
+with the `wtd` tag as a coarse candidate search: it returns fragmented facts,
+often mixed with unrelated history — raw material, never the final synthesis.
+Synthesis is the job of the **agent model**: it reasons over recall bundles
+plus verified repository quotes and produces the comparison itself.
 
-Use **`hindsight_recall`** as the only Hindsight retrieval layer. **Do not call
-reflect** — use recall for retrieval. Synthesis is the job of the **agent model**: it reasons
-over recall bundles plus verified repository quotes and produces the comparison
-itself.
+Compensate for the noise with coverage, not a single magic query: run
+several targeted recall queries (one per important source idea), plus a
+broad one, and treat the union as raw material. The quality of the
+comparison then rests on step 4 — verifying exact quotations in the local
+WTD checkout — and on the agent's own synthesis, which must connect the
+corpus concepts into a coherent picture (e.g. surface that «молитва =
+малая регулярная инвестиция времени в разговор с Богом» and resolve
+apparent tensions such as «мгновенно vs постепенно» into one mechanism).
 
-Because recall is fragmented and noisy, compensate with coverage, not with a
-single magic query: run several targeted recall queries (one per important
-source idea), plus a broad one, and treat the union as raw material. The
-quality of the comparison then rests on step 4 — verifying exact quotations
-in the local WTD checkout — and on the agent's own synthesis, which must
-connect the corpus concepts into a coherent picture (e.g. surface that
-«молитва = малая регулярная инвестиция времени в разговор с Богом» and
-resolve apparent tensions such as «мгновенно vs постепенно» into one
-mechanism).
-
-Do not silently substitute recall for reflect and present it as the same
-layer — the report's limitations section must state that synthesis is
-agent-side over recall.
+The report's limitations section must state that synthesis is agent-side
+over recall.
 
 In particular preserve these distinctions:
 
@@ -320,8 +315,7 @@ The helper invokes the Hermes-managed Python environment for the existing `youtu
 ## Dependencies
 
 - extraction tools for pages and `youtube-content` for transcript extraction;
-- Hindsight `recall` with tag `wtd` (reflect is retired — agent-side
-  synthesis over recall instead);
+- Hindsight `recall` with tag `wtd` (never reflect);
 - local WTD source checkout for exact quotations;
 - `session_search` for prior sermons and user corrections;
 - `lesson-maker` only after explicit user acceptance.
@@ -334,8 +328,7 @@ The helper invokes the Hermes-managed Python environment for the existing `youtu
   the full retrieval order including references/youtube-transcript-retrieval.md
   (SNI-bypass + innerTube); report the precise failure point you stopped at.
 - If WTD Hindsight retrieval fails, provide the transcript analysis only and
-  clearly say that the comparison layer could not be completed. Do not retry
-  reflect: it is retired for this workflow (see step 3).
+  clearly say that the comparison layer could not be completed.
 - If the local WTD repository cannot be refreshed, state the commit used and
   mark quotation freshness as uncertain.
 - If the sources genuinely do not correspond, say so explicitly.

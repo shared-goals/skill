@@ -41,8 +41,12 @@ One self-contained HTML file at:
 ~/.hermes/projects/lessons/<slug>.html
 ```
 
-Always send the completed file to the user. By default, deliver it through
-Telegram. Use another channel or format only when the user explicitly asks.
+Always send the completed file to the user. Default delivery is the Telegram
+chat via the Bot API `sendDocument`, on every platform — then verify the
+response (`"ok": true` plus matching `result.document.file_name`) before
+claiming success. A `MEDIA:` tag may be
+added on top in gateway surfaces, but it is presentation, not delivery
+confirmation. Use another channel or format only when the user explicitly asks.
 
 ## Mode selection
 
@@ -246,12 +250,24 @@ a generic summary.
 - HTML must be self-contained except for optional external fonts.
 - Dark theme is mandatory.
 - Send the generated file; do not merely describe where it was saved.
-- Delivery from a CLI/non-gateway interface: a MEDIA: tag is NOT intercepted
-  there and prints as literal text. Send the file directly via Telegram Bot
-  API instead: source `~/.hermes/.env` and
-  `curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendDocument" \
-  -F chat_id="$TELEGRAM_HOME_CHANNEL" -F document=@<path> -F caption=...`
-  — verify the response `"ok": true` before claiming delivery.
+- A `MEDIA:` tag alone is not a verified delivery: from CLI/non-gateway
+  interfaces it is not intercepted (prints as literal text), and elsewhere it
+  proves nothing about the send. Deliver via the Bot API `sendDocument` with
+  caption, and verify the response for `"ok": true` and
+  `result.document.file_name` before claiming success.
+- Before delivering, mechanically scan the generated HTML for mixed-script
+  artifacts (CJK codepoints, Latin letters inside Cyrillic words, stray
+  punctuation inside «» quotes). Assembling a long lesson reliably leaks
+  token glue like «prотиворечие» from template substitution; fix every hit and
+  rescan once — a visibly corrupt lesson costs more than the scan.
+- For comparative lessons between the WTD corpus and faith/religious sources,
+  keep the voice secular and comparative — the lesson represents neither the
+  church nor any teaching, and says so in the context block. Lead with the
+  shared deep reason shown as one experience in two vocabularies (keep the
+  different-angle table), and when the user reclassifies an agent-labeled
+  tension as convergence, reflect it visibly (dedicated section, distinct
+  table tag, method note) instead of quietly flattening — while genuinely
+  remaining differences stay listed as such.
 - Do not commit or publish generated lessons unless explicitly requested.
 - When refactoring: update the skill first, THEN regenerate the HTML by
   following the updated skill. Never hand-patch the HTML alongside skill

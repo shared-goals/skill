@@ -490,16 +490,62 @@ When asked to explore or refactor `daily-compass.py`, `daily_compass_shared.py`,
    not only the deleted code: it is the import, the fixture field, and the test
    local that existed only to feed it.
 9. The completed/planning sync flow lives in ONE place:
-   `shared_goals_platform.sync_compass_tasks(path, payload, ui, planning=)`.
-   `compass-update.py` (RichUI) and `daily-shared-goals-status.py` (PlainUI)
-   are thin adapters; new sync behavior goes into the core, never into an
-   adapter, and the plain variant's non-tty guard behavior stays intact.
+   `shared_goals_platform.sync_compass_tasks(path, payload, ui)` — one
+   behavior, no mode flag. The ONE interactive entry is
+   `make compass-update` → `compass-update.py` (RichUI);
+   `daily-shared-goals-status.py` is boundary-JSON only and must stay that
+   way — a second interactive entry (PlainUI, a `planning=` knob) is YAGNI:
+   nothing calls it, and it forces the core to carry a branch per mode. New
+   sync behavior goes into the core, never into an adapter.
 10. `update_compass_markdown` in `shared_goals_platform.py` is the single
     writer of Compass.md and regenerates it from exactly ONE section:
     `## Shared Goals`. Every other part of the note is user-owned. A feature
     that adds user-owned sections to Compass.md must change the writer's
     section model and add a preservation test — patching a renderer or
     template alone wipes the content on the next run.
+
+## Pitfall: a test can pin the bug it was written next to
+
+When a fix makes a test fail, read the test before "correcting" the code:
+tests written alongside buggy code encode the bug as the expected behavior —
+a bad vault path saved to `.env` gets pinned as "skipped, not failed", and
+a missing optional dependency gets pinned by every test sizing its answers
+by `module is None`. The failing test is evidence about the OLD author's
+intent, not about correctness. Rewrite the pin to the correct contract,
+keep what genuinely still applies, and never make a suite green by
+reverting code to match a test.
+
+## Pitfall: graceful optional-dependency fallbacks mask missing dependencies
+
+A `try: import rich ... except: Console = None` fallback is only honest when
+the dependency is declared in the project and both branches are real: an
+undeclared "optional" dep is never installed anywhere, the degraded branch
+becomes the only live path, and tests quietly adapt to it (canned answer
+lists sized by `Confirm is None`) — the suite stays green while the primary
+UI never runs. Declare the dependency in the scripts project, sync, then
+re-run the suite EXPECTING failures in anything that assumed the degraded
+mode, and rewrite those tests against the live branch.
+
+## Pitfall: removing a caller's env export silently retargets the callee's fallback
+
+When a caller stops exporting variables (a Makefile dropping
+`set -a; . .env` for a thin-adapter refactor), trace what the callee reads
+when they are absent: a shared helper like `load_env_file()` has its own
+fallback (the Hermes `.env`) which does not carry the workplace's keys, so
+the callee reports "unconfigured/unavailable" while the caller looks
+clean. Any thin-invocation refactor must state how config reaches the
+script (an explicit `--env-file` argument), and the verification probe
+must run with the variables `env -u`-stripped from the controller shell —
+the controller's own exported variables hide the gap.
+
+## Pitfall: idempotent setup steps must run on EVERY invocation, not only the onboarding branch
+
+A setup flow with a short-circuit for already-configured state
+(`if not gaps: return`) skips every step added after the flow was written —
+an alias/profile step wired only into the onboarding branch never reaches
+machines configured before the step existed. New setup steps attach to BOTH
+paths (or to a shared post-config stage), and the regression test pins the
+already-configured invocation, not only the fresh onboarding.
 
 ## Stop conditions
 

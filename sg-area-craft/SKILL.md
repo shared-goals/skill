@@ -309,6 +309,9 @@ cannot write memory as a side effect. Only `model` and `provider` are resolved
 - Delivery is the one place a Hermes CLI subprocess is legitimate (`compass/deliver.py`
   calls `hermes send`). Do not conclude "no Hermes subprocess anywhere" from the
   stateless model path — check both.
+- Hermes `llm_request` middleware plugins never see these calls — do not
+  install a plugin expecting it to affect Compass traffic; provider-specific
+  request behavior belongs in the client that sends the request.
 
 ## Guardrails
 
@@ -329,14 +332,12 @@ Boundary scripts run in the Hermes venv where external packages may not be insta
 
 ## Pitfall: `hermes -z` in boundary scripts
 
-When a boundary script calls `hermes -z` (e.g. for hindsight recall or SOUL reflection):
-
-- **Semantic timeout constants.** `daily_compass_shared.py` is the single source of truth for boundary, signal, reflection, and session-command timeouts.
-- **Outer timeout ordering.** A wrapper timeout must exceed any inner client timeout so the wrapper can report the real operation failure instead of killing it first.
-- **Signals must be empty.** Boundary scripts must always emit `signal=""` on every LineContext. The LLM signal step (Area signal guidance) fills signals — never the script. If `hermes -z` returns a `signal` field, discard it.
-- **Graceful degradation is mandatory.** On timeout or error, return a valid LineContext with `body` set to the raw error message (not wrapped in "Error is Ok") and empty `signal`. The script must always exit 0 with valid JSON.
-- **Parse JSON from stdout.** `hermes -z` output may contain prose around the JSON. Use `parse_json_object()` from `daily_compass_shared` to extract the JSON payload.
-- **Cost and latency.** Each `hermes -z` call starts a full Hermes session. In Daily Compass, boundary scripts run in parallel (max 4 workers), so multiple `hermes -z` calls can run concurrently.
+Each call starts a full Hermes session; boundary scripts run in parallel
+(max 4 workers), so several `hermes -z` calls run concurrently. A wrapper
+timeout must exceed any inner client timeout so the wrapper reports the
+real operation failure. The rest of the `hermes -z` contract — semantic
+timeouts, empty signals, graceful degradation, JSON-from-prose — is
+covered by Guardrails, the failure map, and the error-output rule above.
 
 ## Pitfall: nested-uv env leak breaks make subprocesses
 
@@ -349,18 +350,12 @@ override variables (`UV`) from the child env before `subprocess.run(..., env=...
 
 ## Pitfall: never ssh to the local host from a boundary script
 
-Shelling out via SSH to the same host can prompt for a
-password when `authorized_keys` drifts from the current key — the run hangs
-interactively or degrades to a cached/failed body. Run local commands with
-`subprocess.run` directly; reserve ssh for genuinely remote hosts.
-
-To find a hidden ssh caller when a run prompts for a password: put a logging
-shim first on PATH (`#!/bin/bash` script that appends `"$@"` to a file and
-exits 255), rerun the pipeline, and read the log — the offending argv names
-its file. Boundary scripts may also call scripts from other skills
-transitively (e.g. devops helpers); the conformance suite only discovers
-`areas/*/scripts/daily-*-status.py`, so grep any transitive helper for
-`"ssh"` and give it the same local-execution/BatchMode treatment.
+SSH to the same host prompts for a password when `authorized_keys` drifts —
+the run hangs or degrades. Run local commands with `subprocess.run` directly;
+reserve ssh for remote hosts (BatchMode for non-interactive callers). Find a
+hidden ssh caller with the PATH-shim technique above; boundary scripts call
+transitive helpers the conformance suite never discovers, so grep those for
+`"ssh"` too.
 
 ## Pitfall: hermes-agent is a uv project, not a venv
 
@@ -389,28 +384,18 @@ re-enumerated after deletion.
 
 ## Pitfall: public-repo hygiene in scripts and tests
 
-The shared-goals skill repo is public on GitHub.
-Never commit real internal hostnames (`*.lan`), LAN ports tied to them, private env-var
-names, or home paths in test fixtures or fallback defaults — use neutral placeholders
-(`tf.test`, `TEST_PROVIDER_KEY`, `http://localhost:8889`). Runtime values come from
-env/config; a hardcoded internal default in committed code leaks topology. Before
-committing, `grep -rn '<lan-host>\|<PRIVATE_ENV>' scripts/` including pre-existing lines.
-
-## Pitfall: Daily Compass LLM calls bypass Hermes middleware
-
-Compass signal calls are stateless `openai`-client chat completions built in
-`compass/llm.py::open_client`, not Hermes sessions — Hermes `llm_request`
-middleware plugins never see them. Do not install or configure a Hermes plugin
-expecting it to affect Compass LLM traffic. Provider-specific request behavior belongs in the client that actually sends the request.
+The repo is public: fixtures and fallback defaults carry neutral
+placeholders (`tf.test`, `TEST_PROVIDER_KEY`), runtime values come from
+env/config, and the pre-commit grep covers `scripts/` too (the full
+pattern list lives in the public-repo-audit skill).
 
 ## Pitfall: Telegram delivery is slow by design — measure before 'fixing'
 
-Delivery sends one `hermes send` per area message; the Telegram adapter serializes
-per chat (~1 msg/s envelope, inline sleeps on flood-control `RetryAfter`), so a
-12-message run finishing minutes after `render complete` is expected pacing,
-not a bug. `SEND_INTERVAL_SECONDS` must stay at/above the per-chat flood
-envelope (~3s) and `SEND_TIMEOUT_SECONDS` large enough for a residual flood
-wait plus one send — otherwise the tail message ships as a timeout error.
+One `hermes send` per area message, serialized per chat — a 12-message run
+finishing minutes after `render complete` is expected pacing, not a bug.
+Keep `SEND_INTERVAL_SECONDS` at/above the per-chat flood envelope (~3s)
+and `SEND_TIMEOUT_SECONDS` large enough for a residual flood wait plus one
+send. Timing and diagnosis depth: `references/telegram-delivery.md`.
 
 ## Pitfall: MCP clients in boundary scripts must match the configured transport
 
@@ -448,61 +433,10 @@ context of the grep hit, not the hit itself.
 
 ## Pitfall: Cron delivery truncates output at 4000 chars
 
-Hermes cron auto-delivery has a hardcoded `MAX_PLATFORM_OUTPUT = 4000` in `gateway/delivery.py` that truncates output **before** it reaches Telegram's own 4096 limit. Full output is saved to `~/.hermes/cron/output/<job_id>_<timestamp>.txt`. The `send_message` tool has proper chunking (splits into multiple messages) but cron auto-delivery does not use it.
-
-When compass output appears truncated in Telegram: check the log file first (`shared-goals/logs/<date>-<time>.log`) — if full content is there, the truncation is in cron delivery, not in the compass script.
-
-## Refactoring the compass core (KISS/DRY/YAGNI/TDD)
-
-When asked to explore or refactor `daily-compass.py`, `daily_compass_shared.py`,
-`compass/*`, or the Compass.md writers (`compass-update.py`,
-`daily-shared-goals-status.py`, `shared_goals_platform.py`):
-
-1. Read the target files whole first (`grep -n '^def \|^class '` for the map),
-   then rank findings by principle (dead code / vestigial params / DRY / TDD
-   gaps) and present options — the user decides the scope before edits.
-2. Grep `del <param>` to find vestigial parameters — a `del x` first line in a
-   function body marks a dead argument kept for an old call shape; after any
-   architecture migration these are the cheapest, safest deletions.
-3. Add tests for untested pure functions (date parsing with odd fractional
-   digits, boundary-age splits, sort orders) BEFORE refactoring them — the
-   edge cases are the regression traps.
-4. Commit pending fixes before starting the refactor pass — never mix a bug
-   fix and a refactor in one commit or one diff review.
-5. Do not unify parallel validation layers without a trigger: the pydantic
-   `compass.models` layer and the hand-rolled `is_valid_*`/`serialize_*` in
-   `daily_compass_shared` express the same contract, but `area-test.py` and the
-   conformance suite bind to the hand-rolled one — unification is churn until
-   one of them actually fails.
-6. A fallback branch that passes a failed dependency into the success path is
-   dead code, not resilience: if the dependency is known-broken, the first call
-   inside re-raises and the outer handler wins. Delete the branch instead of
-   shipping an unreachable payload (and its off-contract `status` value).
-7. Do not trust an automated dead-symbol scan. `from __future__ import
-   annotations` turns annotation-only references into strings, so an AST scan that
-   counts `Name` nodes reports live functions as dead; hand-written types and
-   `getattr` dispatch hide others. Confirm each candidate by occurrence count over
-   the tree (`grep -rho "\bNAME\b" scripts/ areas/ | wc -l`): a count equal to the
-   number of definitions means no caller, anything higher means live. Deleting on
-   a scanner's verdict removes working code.
-8. After deleting a layer, grep for the symbols it owned and run a lint pass
-   filtered to `F` (unused imports, unused locals). The residue of a deletion is
-   not only the deleted code: it is the import, the fixture field, and the test
-   local that existed only to feed it.
-9. The completed/planning sync flow lives in ONE place:
-   `shared_goals_platform.sync_compass_tasks(path, payload, ui)` — one
-   behavior, no mode flag. The ONE interactive entry is
-   `make compass-update` → `compass-update.py` (RichUI);
-   `daily-shared-goals-status.py` is boundary-JSON only and must stay that
-   way — a second interactive entry (PlainUI, a `planning=` knob) is YAGNI:
-   nothing calls it, and it forces the core to carry a branch per mode. New
-   sync behavior goes into the core, never into an adapter.
-10. `update_compass_markdown` in `shared_goals_platform.py` is the single
-    writer of Compass.md and regenerates it from exactly ONE section:
-    `## Shared Goals`. Every other part of the note is user-owned. A feature
-    that adds user-owned sections to Compass.md must change the writer's
-    section model and add a preservation test — patching a renderer or
-    template alone wipes the content on the next run.
+Cron auto-delivery truncates at 4000 chars BEFORE Telegram's own 4096;
+the full output is saved to `~/.hermes/cron/output/`. Truncated compass
+output in Telegram with full content in the log file = cron delivery
+truncation, not a compass bug. Depth: `references/cron-delivery-truncation.md`.
 
 ## Pitfall: a test can pin the bug it was written next to
 
@@ -537,21 +471,6 @@ clean. Any thin-invocation refactor must state how config reaches the
 script (an explicit `--env-file` argument), and the verification probe
 must run with the variables `env -u`-stripped from the controller shell —
 the controller's own exported variables hide the gap.
-
-## Pitfall: idempotent setup steps must run on EVERY invocation, not only the onboarding branch
-
-A setup flow with a short-circuit for already-configured state
-(`if not gaps: return`) skips every step added after the flow was written —
-an alias/profile step wired only into the onboarding branch never reaches
-machines configured before the step existed. New setup steps attach to BOTH
-paths (or to a shared post-config stage), and the regression test pins the
-already-configured invocation, not only the fresh onboarding.
-
-## Stop conditions
-
-- Missing `area`: stop and request `area`.
-- Missing `direction`: stop and request `direction`.
-- Conflicting instructions: ask one short clarification question.
 
 ## Examples
 

@@ -265,6 +265,34 @@ Debug a bad or degraded Daily Compass run from the trace log, not from the sent 
    assert that lines are shown before the question. Capture rich output with
    `capsys`; a mocked `sys.stdout` misses `console.print`.
 
+## Refactoring the compass core (KISS/DRY/YAGNI/TDD)
+
+For `daily-compass.py`, `daily_compass_shared.py`, `compass/*`, and the
+Compass.md writers:
+
+1. Read the target files whole first, rank findings by principle (dead
+   code / vestigial params / DRY / TDD gaps), present options — the user
+   decides the scope before edits.
+2. Grep `del <param>` for vestigial parameters (a `del x` first line marks
+   a dead argument kept for an old call shape) — the cheapest, safest
+   deletions after any migration.
+3. Add tests for untested pure functions BEFORE refactoring them — the
+   edge cases (odd fractional date digits, boundary-age splits, sort
+   orders) are the regression traps.
+4. Commit pending fixes before starting the refactor pass — never mix a
+   bug fix and a refactor in one diff review.
+5. Do not unify parallel validation layers without a trigger: the
+   pydantic `compass.models` layer and the hand-rolled
+   `is_valid_*`/`serialize_*` express the same contract, but `area-test.py`
+   binds to the hand-rolled one — unification is churn until one fails.
+6. Do not trust an automated dead-symbol scan: `from __future__ import
+   annotations` turns annotation-only references into strings, so an AST
+   scan reports live functions as dead. Confirm by occurrence count
+   (`grep -rho "\bNAME\b" scripts/ areas/ | wc -l`).
+7. After deleting a layer, grep for the symbols it owned and lint-filter
+   to `F`: the residue is the import, the fixture field, and the test
+   local that existed only to feed it.
+
 ## Instance deploy notes
 
 Deploy steps and live-data surgery procedures for the running instance are

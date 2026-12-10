@@ -178,6 +178,35 @@ flow. An "already configured" short-circuit that returns before the offer
 leaves every existing installation forever without the feature — only value
 collection may be skipped when the config is complete.
 
+## Public texts (manifests) architecture
+
+Decided and implemented platform direction (endpoints live on the instance —
+verify against the live schema before calling them):
+
+- A user's public text connects to the platform through ONE nullable instance
+  column `users.public_repo` (repo URL), written by the member's agent via
+  `PATCH /api/v1/me`; NULL means "no public manifest" — the null-ness IS the
+  flag, no separate boolean. Public listing: `GET /api/v1/texts`, whitelist
+  fields only (username, display_name, public_repo).
+- The bond is platform registration, never git ancestry. The delivery doors
+  are live: `text-forge install` (existing repos, dry-run by default) and a
+  template repo (new authors); forking the workplace repo remains a legacy
+  door (see Workplace and vault above).
+- ⛔ PITFALL: platform data that changes at runtime and is queried (user
+  attributes, registrations) lives in the instance DB — read the live schema
+  (models.py, app.py) BEFORE proposing new platform data structures.
+  Git-file registries duplicate the DB as a second source of truth; git owns
+  content and build config only.
+- Machinery shipped into an author's repo must be a FROZEN facade (thin
+  workflow calling the text-forge reusable workflow by a moving major tag,
+  thin Makefile delegating to the pip package); living logic stays in
+  versioned artifacts (pip releases, workflow tags, skill pulls). Machinery
+  updates must never require merges in author repos.
+- Connector features degrade gracefully with no obligations: install-only
+  (no platform, no Hermes) still delivers full build/publish value;
+  registration and agent features are strictly additive.
+- Full design and rejected alternatives: `references/public-manifests.md`.
+
 ## Area File Format
 
 Each file in `references/` defines one area. Filename = area identity.

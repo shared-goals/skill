@@ -18,3 +18,6 @@ shared-goals/runtime/
 !/wtd-content-analyze/references/
 /wtd-content-analyze/references/*
 !/wtd-content-analyze/references/youtube-transcript-retrieval.md
+!/shared-goals/references/
+/shared-goals/references/*
+!/shared-goals/references/public-manifests.md

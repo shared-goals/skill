@@ -207,6 +207,19 @@ verify against the live schema before calling them):
   registration and agent features are strictly additive.
 - Full design and rejected alternatives: `references/public-manifests.md`.
 
+### Registering a public text (agent procedure)
+
+Triggers: «подключи/зарегистрируй мой текст на платформе», «покажи тексты
+платформы», «сними мой текст с платформы». All three run one script (env from
+the workplace `.env`; it never prints the agent key):
+
+1. Confirm the repo really is a text project — `mkdocs.yml` present and its
+   `nav:` covers the content. Otherwise stop and say what is missing.
+2. Ask the author to confirm the exact repo URL before writing anything.
+3. Write: `uv run --project <skill-dir>/shared-goals/scripts python sg_register_text.py --repo <url>`
+   (prints current value, then the updated one) — or `--clear` to un-publish.
+4. Verify with `--list`: the author's line must appear (drop out, when cleared).
+
 ## Area File Format
 
 Each file in `references/` defines one area. Filename = area identity.

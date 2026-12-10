@@ -153,6 +153,105 @@ def create_commit(
         raise RuntimeError(f"Commit API failed: {exc}") from exc
 
 
+# Public texts (manifests) — the member profile's `public_repo` field.
+#
+# Same conventions as the readers above: env + Hermes `.env` fallback, the
+# `X-Agent-Key-Id` header on every call, None when unconfigured. Writes differ
+# from reads: a write that silently fails would leave the user believing their
+# text is published (or removed), so a rejected request raises instead.
+
+
+def _agent_request(
+    path: str,
+    *,
+    method: str = "GET",
+    body: dict[str, Any] | None = None,
+    timeout: int = 10,
+) -> tuple[Request, int] | None:
+    """Build an authenticated request, or None when the platform is unconfigured."""
+    load_env_file()
+    base_url = os.environ.get("SHARED_GOALS_API_BASE_URL", "").strip()
+    agent_key_id = os.environ.get("SHARED_GOALS_AGENT_KEY_ID", "").strip()
+    if not base_url or not agent_key_id:
+        return None
+
+    headers = {"X-Agent-Key-Id": agent_key_id}
+    data = None
+    if body is not None:
+        data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    return Request(urljoin(base_url.rstrip("/") + "/", path), data=data, headers=headers, method=method), timeout
+
+
+def _request_json(request: Request, timeout: int) -> dict[str, Any] | None:
+    """GET a read-only endpoint.
+
+    Auth/permission failures (`HTTPError`) are re-raised as `RuntimeError`
+    carrying the status and the instance detail: a 401 means "your key is dead",
+    which the caller must be able to say — swallowing it would report "no data"
+    on a machine whose credential is broken. Transport failures (unreachable
+    host, unparseable body) stay fail-soft and read as None.
+    """
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Platform API failed: {exc.code} {detail}") from exc
+    except (OSError, URLError, ValueError):
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def _request_json_write(request: Request, timeout: int) -> dict[str, Any] | None:
+    """PATCH the member profile: a rejected request raises, it is not swallowed.
+
+    An `HTTPError` is re-raised as `RuntimeError` carrying the status code and
+    the instance's error detail — the detail text is the instance's own message
+    about the submitted value, which is what the caller must show the user.
+    """
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Profile API failed: {exc.code} {detail}") from exc
+    except (OSError, URLError, ValueError) as exc:
+        raise RuntimeError(f"Profile API failed: {exc}") from exc
+
+
+def get_profile() -> dict[str, Any] | None:
+    """Return the calling member's profile, or None when unconfigured/unreachable."""
+    built = _agent_request("api/v1/me")
+    if built is None:
+        return None
+    request, timeout = built
+    return _request_json(request, timeout)
+
+
+def set_public_repo(public_repo: str | None) -> dict[str, Any] | None:
+    """Set (or clear, with None) the member's public text repo; return the profile.
+
+    Returns None when the platform is unconfigured. Raises RuntimeError when the
+    instance rejects the write, because the caller cannot tell "cleared" from
+    "nothing happened" otherwise.
+    """
+    built = _agent_request("api/v1/me", method="PATCH", body={"public_repo": public_repo})
+    if built is None:
+        return None
+    request, timeout = built
+    return _request_json_write(request, timeout)
+
+
+def list_public_texts() -> dict[str, Any] | None:
+    """Return the public texts payload (`{"texts": [...]}`) or None."""
+    built = _agent_request("api/v1/texts")
+    if built is None:
+        return None
+    request, timeout = built
+    return _request_json(request, timeout)
+
+
 def _extract_markdown_section(text: str, heading: str) -> str:
     pattern = re.compile(rf"^##\s+{re.escape(heading)}\s*$", re.MULTILINE)
     match = pattern.search(text)

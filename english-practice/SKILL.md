@@ -82,7 +82,7 @@ with `>`. Nothing to grade, no points, no gamification.
 ## Pitfalls
 - Correcting code, paths, command output, or non-English words inside an English
   sentence — not the author's prose, wastes a line of a five-line budget.
-- Drifting into a style critique: unidiomatic is not wrong; only wrong goes in.
+- Drifting into a style critique: unidiomatic is not wrong; only wrong goes in. Do not mark a grammatical tense or aspect wrong merely because another form fits the immediate context better; habitual simple present can be intentional.
 - Rewriting the whole message when one fragment was off — reads as a lecture, and
   then the block gets skipped entirely.
 - Skipping the log step on a clean message: the log keeps only bad days and every

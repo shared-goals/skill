@@ -141,16 +141,33 @@ A partner owner sees their own drafts under their own Contract for the same
 goal as `Draft Instruction — <title>: <body>`; the flow asks, per draft, whether
 to publish it. A completed Instruction is not rendered again.
 
+⛔ PITFALL: the parser treats every non-empty line under a goal as a task, so a
+new line rendered from the payload (Instructions, drafts) must also be added
+to the platform-known steps in `detect_user_added_steps` — otherwise the
+commit flow reads it as a step the user typed and moves it to `## Quick Tasks`.
+A goal's report Commit carries one `source_ref`: when several Instructions are
+ticked done at once, only the first is marked completed.
+
 ### MCP server for chat sessions
 
 `scripts/sg_mcp.py` lets an agent use the platform from a chat. It needs only
-Python (standard library, nothing to install) and the same two variables above.
-Register it once per agent:
+Python (standard library, nothing to install) and the same two variables above
+(read from the environment, else from the Hermes `.env` of the profile).
+
+⛔ PITFALL: keep it standard-library only and do not make it import
+`shared_goals_platform.py` — that client pulls in `daily_compass_shared` and
+`yaml`, and a member's machine may have nothing to install. Register it once
+per agent (pipe the answer: `mcp add` asks `Enable all N tools?` and stops a
+non-interactive shell):
 
 ```bash
-hermes mcp add shared-goals --command python3 --args <skill>/scripts/sg_mcp.py
-hermes mcp list   # shared-goals, 12 tools
+printf 'y\n' | hermes [-p <profile>] mcp add shared-goals --command python3 --args <skill>/scripts/sg_mcp.py
+hermes [-p <profile>] mcp list   # shared-goals, 12 tools
 ```
+
+A server for a member's cloud agent follows the same shape: one file, stdlib
+only, saved under the agent's home; registration and files survive a stop and
+start of the agent.
 
 Tools: `sg_get_me`, `sg_search_goals`, `sg_get_contracts`, `sg_get_compass`,
 `sg_create_contract`, `sg_create_commit`, `sg_subscribe`, `sg_get_instructions`,

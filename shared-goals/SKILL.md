@@ -141,6 +141,35 @@ A partner owner sees their own drafts under their own Contract for the same
 goal as `Draft Instruction — <title>: <body>`; the flow asks, per draft, whether
 to publish it. A completed Instruction is not rendered again.
 
+### Partner owner: the drafting job
+
+`scripts/partner_drafts.py` drafts Instructions for one partner's subscribed
+members from the Commits they made since the previous run. It is the shared
+code of every partner connector; a partner adds only a local file:
+
+- `references/partners/<partner_id>.md` (never committed): optional YAML front
+  matter with `provider` and `model` (default: the Hermes `auxiliary` model),
+  then the prompt that tells the model what this partner is and what a good
+  Instruction looks like
+- `runtime/partner-<partner_id>.json`: the moment of the last run
+
+```bash
+uv run --project scripts python scripts/partner_drafts.py --partner agent-forge --dry-run
+uv run --project scripts python scripts/partner_drafts.py --partner agent-forge
+```
+
+With nothing new the job exits without calling the model. Drafts are saved in
+the instance and wait for the owner's approval in the compass routine above.
+
+Scheduled run: a small no-agent entrypoint in `~/.hermes/scripts/` calls the job
+with the proxies of `.env` cleared, prints nothing on a quiet run and passes on
+errors; register it with Hermes cron:
+
+```bash
+hermes cron create "15 * * * *" --name "Agent Forge drafts" \
+  --script partner_agent_forge.py --no-agent
+```
+
 ⛔ PITFALL: the parser treats every non-empty line under a goal as a task, so a
 new line rendered from the payload (Instructions, drafts) must also be added
 to the platform-known steps in `detect_user_added_steps` — otherwise the

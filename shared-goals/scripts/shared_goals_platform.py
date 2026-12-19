@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 from urllib.request import Request, urlopen
 
 from daily_compass_shared import (
@@ -527,6 +527,38 @@ def publish_instruction(instruction_id: str) -> dict[str, Any] | None:
         f"api/v1/instructions/{instruction_id}",
         method="PATCH",
         body={"status": "published", "user_approved": True},
+    )
+    if built is None:
+        return None
+    request, timeout = built
+    return _request_json_write(request, timeout)
+
+
+def list_partner_subscriptions(
+    partner_id: str, commits_since: str | None = None
+) -> dict[str, Any] | None:
+    """For a partner's owner: subscribed Contracts with member, goal and Commits.
+
+    `commits_since` (an ISO time) keeps only Commits made after that moment.
+    """
+    path = f"api/v1/partners/{partner_id}/subscriptions"
+    if commits_since:
+        path += "?commits_since=" + quote(commits_since, safe="")
+    built = _agent_request(path)
+    if built is None:
+        return None
+    request, timeout = built
+    return _request_json(request, timeout)
+
+
+def create_draft_instruction(
+    contract_id: str, title: str, body: str
+) -> dict[str, Any] | None:
+    """Draft an Instruction for a Contract subscribed to a partner the caller owns."""
+    built = _agent_request(
+        f"api/v1/contracts/{contract_id}/instructions",
+        method="POST",
+        body={"title": title, "body": body, "user_approved": True},
     )
     if built is None:
         return None

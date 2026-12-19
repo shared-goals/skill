@@ -373,6 +373,14 @@ def detect_user_added_steps(goals: list[dict[str, Any]], payload: dict[str, Any]
                 steps = platform_steps.setdefault(goal_id, set())
                 for step in split_steps(str(goal.get("next_step_text", ""))):
                     steps.add(_strip_goal_tag_suffix(step, goal_tag))
+                # Instruction and draft lines come from the platform as well;
+                # they are not steps the user added by hand.
+                for item in _shown_instructions(goal):
+                    line = instruction_step_text(item)
+                    steps.add(_strip_goal_tag_suffix(line, goal_tag))
+                for item in _drafts(goal):
+                    line = draft_step_text(item)
+                    steps.add(_strip_goal_tag_suffix(line, goal_tag))
 
     out: dict[str, list[str]] = {}
     for goal in goals:
@@ -438,6 +446,94 @@ def commit_source_ref(goal_id: str, completed: list[str], incomplete: list[str])
     return f"compass-update:{goal_id}:{digest}"
 
 
+# Instructions — the partner connector's guidance for one Contract.
+#
+# The instance keeps an Instruction as draft or published and reads what the
+# member did with it from Commits that carry `source_ref = instruction:<id>`:
+# a planning Commit accepts it, a report Commit completes it. In Compass.md a
+# published Instruction is an ordinary step line under the member's goal, so
+# the standard routine handles it: kept in the plan means accepted, ticked
+# done means completed. The partner owner's drafts are lines under the owner's
+# own goal for the same shared goal and are published from the same routine.
+
+
+def _one_line(text: object) -> str:
+    return " ".join(str(text or "").split())
+
+
+def instruction_step_text(instruction: dict[str, Any]) -> str:
+    return (
+        f"Instruction from {_one_line(instruction.get('partner_id'))} "
+        f"— {_one_line(instruction.get('title'))}: {_one_line(instruction.get('body'))}"
+    )
+
+
+def draft_step_text(instruction: dict[str, Any]) -> str:
+    return (
+        f"Draft Instruction — {_one_line(instruction.get('title'))}: "
+        f"{_one_line(instruction.get('body'))}"
+    )
+
+
+def instruction_source_ref(instruction: dict[str, Any]) -> str:
+    return f"instruction:{instruction.get('instruction_id')}"
+
+
+def _shown_instructions(goal: dict[str, Any]) -> list[dict[str, Any]]:
+    """The member's published Instructions that are still open (not completed)."""
+    return [
+        item
+        for item in (goal.get("instructions") if isinstance(goal, dict) else None) or []
+        if isinstance(item, dict) and item.get("status") in ("proposed", "accepted")
+    ]
+
+
+def _drafts(goal: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        item
+        for item in (goal.get("drafts") if isinstance(goal, dict) else None) or []
+        if isinstance(item, dict)
+    ]
+
+
+def _payload_goal(payload: dict[str, Any], goal_id: str) -> dict[str, Any] | None:
+    """The compass payload item of one goal, or None when the feed lacks it."""
+    dims = payload.get("dimensions") if isinstance(payload, dict) else None
+    if not isinstance(dims, list):
+        return None
+    for block in dims:
+        for goal in (block.get("goals") if isinstance(block, dict) else None) or []:
+            if isinstance(goal, dict) and str(goal.get("goal_id", "")).strip() == goal_id:
+                return goal
+    return None
+
+
+def accept_instruction(contract_id: str, instruction: dict[str, Any]) -> dict[str, Any]:
+    """Accept a published Instruction: a planning Commit that refers to it."""
+    return create_commit(
+        contract_id,
+        done=None,
+        next_step=_one_line(instruction.get("body")),
+        time_minutes=None,
+        happy_moment=None,
+        source_ref=instruction_source_ref(instruction),
+        kind="planning",
+    )
+
+
+def publish_instruction(instruction_id: str) -> dict[str, Any] | None:
+    """Publish a draft Instruction; a rejected request raises, as every write."""
+    built = _agent_request(
+        f"api/v1/instructions/{instruction_id}",
+        method="PATCH",
+        body={"status": "published", "user_approved": True},
+    )
+    if built is None:
+        return None
+    request, timeout = built
+    return _request_json_write(request, timeout)
+
+
 def build_platform_lines(payload: dict[str, Any], *, append_goal_tag: bool = False) -> list[dict[str, str]]:
     dims = payload.get("dimensions") if isinstance(payload, dict) else None
     if not isinstance(dims, list):
@@ -495,6 +591,14 @@ def build_platform_lines(payload: dict[str, Any], *, append_goal_tag: bool = Fal
                     step = f"{step} {goal_tag}".strip()
                 steps.append(step)
             body = "\n".join(steps)
+            # Instructions from the member's partner are steps too: keeping one
+            # accepts it, ticking it completes it. A completed Instruction has
+            # served its purpose and is not shown again.
+            for instruction in _shown_instructions(goal):
+                body += "\n" + instruction_step_text(instruction)
+            # The partner owner's own drafts wait here for the owner's decision.
+            for draft in _drafts(goal):
+                body += "\n" + draft_step_text(draft)
             out.append(make_line_context(title=title, body=body, signal=""))
     return out
 
@@ -614,9 +718,11 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
             continue
 
         if not goal["completed"]:
-            # Planning-only goal: nothing was completed, so the only thing to
-            # offer is a next_step-only planning commit for user-added lines.
+            # Planning-only goal: nothing was completed, so the only things
+            # to offer are kept Instructions and a next_step-only planning
+            # commit for user-added lines.
             lines = user_added.get(goal_id, [])
+            created += _accept_kept_instructions(ui, payload, goal, contract)
             if lines:
                 created += _sync_planning_only_goal(
                     ui,
@@ -625,6 +731,7 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
                     user_lines=lines,
                     move_list=move_list,
                 )
+            _offer_drafts(ui, payload, goal)
             continue
 
         ui.show_completed(str(goal["goal_title"]), str(goal["goal_tag"]), list(goal["completed"]), list(goal["incomplete"]))
@@ -641,6 +748,14 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
         next_step = "\n".join(goal["incomplete"]).strip() or None
         done, next_step = ui.commit_field_preview(goal["goal_title"], done=done, next_step=next_step)
 
+        # A ticked Instruction is completed by this report Commit: the Commit
+        # refers to the first such Instruction instead of the compass digest.
+        source_ref = commit_source_ref(goal_id, goal["completed"], goal["incomplete"])
+        for line, instruction in _open_instruction_lines(payload, goal).items():
+            if line in goal["completed"]:
+                source_ref = instruction_source_ref(instruction)
+                break
+
         create_commit(
             str(contract.get("contract_id", "")).strip(),
             done=done,
@@ -648,13 +763,70 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
             next_step=next_step,
             time_minutes=minutes,
             happy_moment=happy_moment,
-            source_ref=commit_source_ref(goal_id, goal["completed"], goal["incomplete"]),
+            source_ref=source_ref,
         )
         created += 1
+        created += _accept_kept_instructions(ui, payload, goal, contract)
+        _offer_drafts(ui, payload, goal)
 
     _apply_move_list(ui, path, text, move_list)
 
     return created
+
+
+def _open_instruction_lines(
+    payload: dict[str, Any], goal: dict[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """Step text (as the parser sees it, goal tag stripped) -> Instruction, for
+    the goal's open Instructions."""
+    item = _payload_goal(payload, str(goal["goal_id"]))
+    if not item:
+        return {}
+    goal_tag = str(item.get("goal_tag", "")).strip()
+    out: dict[str, dict[str, Any]] = {}
+    for instruction in _shown_instructions(item):
+        line = _strip_goal_tag_suffix(instruction_step_text(instruction), goal_tag)
+        out[line] = instruction
+    return out
+
+
+def _accept_kept_instructions(
+    ui: Any,
+    payload: dict[str, Any],
+    goal: dict[str, Any],
+    contract: dict[str, Any],
+) -> int:
+    """Offer to accept the goal's Instructions the member kept in the plan.
+
+    An Instruction is accepted by a planning Commit that refers to it. Only
+    Instructions still `proposed` are offered; one question covers all of them.
+    """
+    kept = [
+        instruction
+        for line, instruction in _open_instruction_lines(payload, goal).items()
+        if line in goal["incomplete"] and instruction.get("status") == "proposed"
+    ]
+    if not kept:
+        return 0
+    partners = ", ".join(sorted({str(i.get("partner_id")) for i in kept}))
+    if not ui.yes_no(f"Accept {len(kept)} Instruction(s) from {partners}?"):
+        return 0
+    created = 0
+    for instruction in kept:
+        accept_instruction(str(contract.get("contract_id", "")).strip(), instruction)
+        created += 1
+    return created
+
+
+def _offer_drafts(ui: Any, payload: dict[str, Any], goal: dict[str, Any]) -> None:
+    """The partner owner's drafts under this goal: publish each only on yes."""
+    item = _payload_goal(payload, str(goal["goal_id"]))
+    if not item:
+        return
+    for draft in _drafts(item):
+        title = _one_line(draft.get("title"))
+        if ui.yes_no(f"Publish draft Instruction '{title}' to the member?"):
+            publish_instruction(str(draft.get("instruction_id", "")).strip())
 
 
 GENERATED_COMPASS_HEADINGS = ("Shared Goals",)

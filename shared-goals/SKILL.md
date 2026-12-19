@@ -43,9 +43,12 @@ When adding files to SKILL.md schema, push to GitHub so the public skill stays c
 
 ## Four Dimensions
 
-Every Commit carries a `dimension_tag`:
+A **Contract** carries the sphere — `dimension`, exactly one of the four —
+because it says what the member's work on the goal is mostly about; it is the
+member's own perception and is required when a Contract is created. A Goal carries
+no spheres.
 
-| Tag | Meaning |
+| Dimension | Meaning |
 |-----|---------|
 | `faith` | Acting in uncertainty toward a meaningful path |
 | `will` | Obligations, contracts, routine |
@@ -53,7 +56,7 @@ Every Commit carries a `dimension_tag`:
 | `mind` | Analysis, knowledge, cognitive work |
 
 **Hunger-first:** show dimensions in order from least-fed to most-fed.
-Daily Compass takes the order from the platform's `dimension_order` (never-fed first); the list below is only the fallback when the platform is unavailable, and the output is then flagged.
+A Commit feeds only its Contract's dimension. Daily Compass takes the order from the platform's `dimension_order` (never-fed first); the list below is only the fallback when the platform is unavailable, and the output is then flagged.
 
 ## Dimensions order
 
@@ -94,7 +97,9 @@ are available in the environment or `~/.hermes/.env`:
 
 Implemented endpoints — EVERY `/api/v1` route requires the `X-Agent-Key-Id`
 header; a missing or deactivated key answers `401` (uniform contract, never a
-422 validation error):
+422 validation error). The list follows the instance repository's `main`; a
+running instance may still be on an older build, so probe a route once before
+relying on it (an unknown route answers `404 Not Found` with no `detail` code):
 
 - `GET /api/v1/goals` → catalog search over PUBLIC goals only — `personal` and
   `invite` goals never appear in it, not even under a matching query; join a
@@ -104,11 +109,54 @@ header; a missing or deactivated key answers `401` (uniform contract, never a
 - `GET /api/v1/contracts` → active contracts
 - `POST /api/v1/contracts/{contract_id}/commits` → log a Commit — also the ONLY write path for a goal's `next_step`. `kind`: `report` (default) or `planning` — a planning commit stores `done` NULL (no prefill), carries the new plan on `next_step`, and feeds hunger exactly like a report; its minutes default to 1
 - `PATCH /api/v1/contracts/{contract_id}` → update `time_minutes` / `is_active` only (cannot set `next_step`)
-- `POST /api/v1/goals` → create a Goal; `POST /api/v1/goals/{goal_id}/contracts` → join with a Contract
+- `POST /api/v1/goals` → create a Goal; `POST /api/v1/goals/{goal_id}/contracts` → join with a Contract — the body must carry `dimension` (`faith` | `will` | `feeling` | `mind`), the one sphere of this Contract
 
-A goal's `next_step` is not stored on the Contract: it is read from the LATEST
+Partner connectors and Instructions (the member's agent reads, the partner
+owner's agent writes):
+
+- `POST /api/v1/partners` → the partner owner's agent registers a connector (`partner_id`, a lowercase slug) owned by that user
+- `POST /api/v1/contracts/{contract_id}/subscription` → the member links a Contract to one partner (`partner_id`); one subscription per Contract
+- `GET /api/v1/partners/{partner_id}/subscriptions` → for the owner only: each subscribed Contract with the member (username, display name, public repo), the goal and the Commits; `?commits_since=<ISO time>` keeps only later Commits
+- `POST /api/v1/contracts/{contract_id}/instructions` → the owner's agent drafts an Instruction (`title`, `body`) for a subscribed Contract; `PATCH /api/v1/instructions/{id}` edits a draft or publishes it (`status: published`)
+- `GET /api/v1/contracts/{contract_id}/instructions` → the member's published Instructions with a status read from Commits carrying `source_ref = "instruction:<id>"`: `proposed`, then `accepted` (a planning Commit), then `completed` (a report Commit)
+- `GET /api/v1/contracts/{contract_id}/advice` → `recommended_next_steps` are the published, still-unanswered Instructions; without any, the platform's plain recommendation
+
+Every write carries `"user_approved": true`. The compass feed lists a member's
+published Instructions under the goal as `instructions`, and a partner owner's own
+drafts under the owner's Contract for the same goal as `drafts`. A goal's `next_step` is not stored on the Contract: it is read from the LATEST
 commit with a non-null `next_step`. Adding or replacing next steps therefore
 always goes through a Commit POST.
+
+### Instructions in the compass routine
+
+A published Instruction is a step line under the member's goal in Compass.md:
+`Instruction from <partner> — <title>: <body>`. The standard commit flow handles it:
+
+- the line stays in the plan → one question offers to accept it; yes creates a
+  planning Commit with `source_ref = instruction:<id>` (the Instruction becomes `accepted`)
+- the line is ticked done → the goal's report Commit refers to that Instruction (`completed`)
+- the line is deleted → nothing is sent
+
+A partner owner sees their own drafts under their own Contract for the same
+goal as `Draft Instruction — <title>: <body>`; the flow asks, per draft, whether
+to publish it. A completed Instruction is not rendered again.
+
+### MCP server for chat sessions
+
+`scripts/sg_mcp.py` lets an agent use the platform from a chat. It needs only
+Python (standard library, nothing to install) and the same two variables above.
+Register it once per agent:
+
+```bash
+hermes mcp add shared-goals --command python3 --args <skill>/scripts/sg_mcp.py
+hermes mcp list   # shared-goals, 12 tools
+```
+
+Tools: `sg_get_me`, `sg_search_goals`, `sg_get_contracts`, `sg_get_compass`,
+`sg_create_contract`, `sg_create_commit`, `sg_subscribe`, `sg_get_instructions`,
+`sg_get_advice`, `sg_list_subscriptions`, `sg_create_instruction`,
+`sg_publish_instruction`. Read tools are free to call; a write tool acts for the
+member and is called only after the member agreed to that exact change.
 
 Planned platform calculations:
 
@@ -240,6 +288,23 @@ specific area names or skill names in this SKILL.md.
 Daily Compass full runs include live platform data from
 `GET /api/v1/compass/next-steps` when configured. Selected-area debug runs keep
 using local `references/*.yaml` only.
+
+### Checking the platform-backed area's current state
+
+- The area keeps no state of its own beyond the API. To see what it reports
+  right now, run `scripts/daily-shared-goals-status.py` read-only from the
+  skill's scripts dir (the same boundary script the morning run calls). Do not
+  reconstruct the state from the morning run log: `<stamp>.log` embeds whole
+  LLM/area dumps on very long lines, and per-area `.log` files are not written
+  for every area.
+- The rendered `## Shared Goals` note lives in the private vault; when the
+  vault host is another machine, read the note over ssh. The section is fully
+  regenerated, so its `hunger:Nd` counts can lag the live feed by one tick
+  between renders — trust the boundary output for the current numbers.
+- The area carries exactly two levels: a goal headline (`#tag` + `hunger:Nd`)
+  and the step lines split from the goal's `next_step` text. There is no
+  milestone entity in the area or the platform schema — if asked for
+  "milestones", say so and scope it with the author before adding anything.
 
 Recommendation-only run (prints the rendered compass, sends nothing):
 

@@ -148,10 +148,16 @@ members from the Commits they made since the previous run. It is the shared
 code of every partner connector; a partner adds only a local file:
 
 - `references/partners/<partner_id>.md` (never committed): optional YAML front
-  matter with `provider` and `model` (default: the Hermes `auxiliary` model),
-  then the prompt that tells the model what this partner is and what a good
-  Instruction looks like
+  matter with `provider`, `model` (default: the Hermes `auxiliary` model) and
+  `tags` (default `[wtd, published]`: the public experience of the Text in the
+  Hindsight bank), then the prompt that tells the model what this partner is
+  and what a good Instruction looks like
 - `runtime/partner-<partner_id>.json`: the moment of the last run
+
+For every Contract the job first recalls from the Text what fits the goal and
+the member's latest Commit, and gives those memories to the model with the
+Commits. An unreachable memory bank is logged, and the draft is written without
+the Text.
 
 ```bash
 uv run --project scripts python scripts/partner_drafts.py --partner agent-forge --dry-run

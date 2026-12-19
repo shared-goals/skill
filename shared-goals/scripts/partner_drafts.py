@@ -31,6 +31,7 @@ from typing import Any
 import yaml
 
 import shared_goals_platform as sgp
+from compass.memory import open_memory_reader
 from compass.llm import complete, open_client, resolve_endpoint
 from daily_compass_shared import load_env_file, load_hermes_config
 
@@ -48,10 +49,11 @@ INSTRUCTION_SCHEMA: dict[str, Any] = {
 TASK = """\
 Write ONE Instruction for this member's next step on this goal.
 Return JSON: {"title": "<a short name of the step>", "body": "<what to do and why it helps this member, in 2-4 sentences, as advice and never as an order>"}.
-Base it on the member's latest Commit and expectations. Answer in the language of the member's Commits."""
+Base it on the member's latest Commit and expectations. Use our public experience where it helps: give an idea in your own words, and never invent a reference.
+Answer in the language of the member's Commits."""
 
 
-def load_partner(partner_id: str) -> dict[str, str]:
+def load_partner(partner_id: str) -> dict[str, Any]:
     """The partner's prompt and model settings from its local file."""
     path = PARTNER_DIR / f"{partner_id}.md"
     if not path.is_file():
@@ -60,6 +62,7 @@ def load_partner(partner_id: str) -> dict[str, str]:
             " (see SKILL.md, 'Partner owner: the drafting job')"
         )
     text = path.read_text(encoding="utf-8").strip()
+    parsed: dict[str, Any] = {}
     settings: dict[str, str] = {}
     if text.startswith("---"):
         _, front, body = text.split("---", 2)
@@ -73,6 +76,8 @@ def load_partner(partner_id: str) -> dict[str, str]:
         "prompt": text,
         "provider": settings.get("provider") or str(auxiliary.get("provider") or ""),
         "model": settings.get("model") or str(auxiliary.get("model") or ""),
+        # The public experience of the Text: published sections, tagged `wtd`.
+        "tags": [str(tag) for tag in (parsed.get("tags") or ["wtd", "published"])],
     }
 
 
@@ -103,7 +108,36 @@ def _commit_line(commit: dict[str, Any]) -> str:
     return " ".join(parts)
 
 
-def build_prompt(partner_prompt: str, item: dict[str, Any]) -> str:
+def experience_query(item: dict[str, Any]) -> str:
+    """What to look for in the Text: the goal and the member's latest Commit."""
+    goal = item.get("goal") or {}
+    commits = item.get("commits") or []
+    latest = commits[-1] if commits else {}
+    return " ".join(
+        part
+        for part in (
+            str(goal.get("title") or ""),
+            str(goal.get("description") or ""),
+            str(latest.get("next_step") or ""),
+            str(latest.get("done") or ""),
+        )
+        if part
+    )
+
+
+def bank_recall(query: str, tags: tuple[str, ...]) -> list[str]:
+    """Read-only recall from the Hindsight bank, restricted to the given tags."""
+    config = Path.home() / ".hermes" / "hindsight" / "config.json"
+    with open_memory_reader(config, timeout=60.0) as reader:
+        recall = reader.recall(
+            query, max_tokens=1500, tags=tags, tags_match="all_strict"
+        )
+    return [memory.text for memory in recall.memories]
+
+
+def build_prompt(
+    partner_prompt: str, item: dict[str, Any], experience: list[str] | None = None
+) -> str:
     """What the model sees for one member's Contract."""
     member = item.get("member") or {}
     goal = item.get("goal") or {}
@@ -124,12 +158,15 @@ def build_prompt(partner_prompt: str, item: dict[str, Any]) -> str:
             or ["- (no Commits in this period)"]
         ),
         "",
+        "## Our public experience (the Text)",
+        *([f"- {text}" for text in experience or []] or ["- (nothing found)"]),
+        "",
         TASK,
     ]
     return "\n".join(lines)
 
 
-def _hermes_llm(partner: dict[str, str]) -> Callable[[str], dict[str, Any]]:
+def _hermes_llm(partner: dict[str, Any]) -> Callable[[str], dict[str, Any]]:
     """Ask the configured model; the answer must match the Instruction schema."""
     if not partner["provider"] or not partner["model"]:
         raise RuntimeError(
@@ -160,6 +197,7 @@ def run(
     *,
     dry_run: bool = False,
     llm: Callable[[str], dict[str, Any]] | None = None,
+    recall: Callable[[str, tuple[str, ...]], list[str]] | None = None,
     now: str | None = None,
 ) -> int:
     """One run of the job; returns the number of drafts written."""
@@ -181,9 +219,16 @@ def run(
         return 0
 
     ask = llm or _hermes_llm(partner)
+    find_experience = recall or bank_recall
+    tags = tuple(partner["tags"])
     written = 0
     for item in items:
-        instruction = ask(build_prompt(partner["prompt"], item))
+        try:
+            experience = find_experience(experience_query(item), tags)
+        except Exception as exc:  # read-only: the Text helps, its absence must not block
+            _log(f"{partner_id}: memory bank unavailable ({exc}); drafting without the Text")
+            experience = []
+        instruction = ask(build_prompt(partner["prompt"], item, experience))
         title = str(instruction.get("title") or "").strip()
         body = str(instruction.get("body") or "").strip()
         if not title or not body:

@@ -78,8 +78,12 @@ def workspace(tmp_path, monkeypatch):
     return calls
 
 
+def _no_experience(query: str, tags: tuple[str, ...]) -> list[str]:
+    return []
+
+
 def test_first_run_reads_everything_and_drafts_for_contracts_with_commits(workspace):
-    drafts = job.run("agent-forge", llm=workspace["llm"], now="2026-12-19T15:00:00+00:00")
+    drafts = job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, now="2026-12-19T15:00:00+00:00")
 
     assert drafts == 1
     assert workspace["since"] is None
@@ -100,7 +104,7 @@ def test_next_run_asks_only_for_commits_after_the_previous_run(workspace):
         json.dumps({"last_run_at": "2026-12-19T14:00:00+00:00"}), encoding="utf-8"
     )
 
-    job.run("agent-forge", llm=workspace["llm"], now="2026-12-19T15:00:00+00:00")
+    job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, now="2026-12-19T15:00:00+00:00")
 
     assert workspace["since"] == "2026-12-19T14:00:00+00:00"
 
@@ -108,7 +112,7 @@ def test_next_run_asks_only_for_commits_after_the_previous_run(workspace):
 def test_nothing_new_means_no_model_call_and_no_draft(workspace, monkeypatch, capsys):
     empty = {**SUBSCRIPTIONS, "result": [SUBSCRIPTIONS["result"][1]]}
     monkeypatch.setattr(sgp, "list_partner_subscriptions", lambda partner_id, commits_since=None: empty)
-    drafts = job.run("agent-forge", llm=workspace["llm"], now="2026-12-19T15:00:00+00:00")
+    drafts = job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, now="2026-12-19T15:00:00+00:00")
 
     assert drafts == 0
     assert workspace["prompts"] == []
@@ -117,7 +121,7 @@ def test_nothing_new_means_no_model_call_and_no_draft(workspace, monkeypatch, ca
 
 
 def test_dry_run_asks_the_model_but_saves_no_draft(workspace):
-    drafts = job.run("agent-forge", llm=workspace["llm"], dry_run=True)
+    drafts = job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, dry_run=True)
 
     assert drafts == 1
     assert workspace["drafts"] == []
@@ -135,4 +139,39 @@ def test_model_settings_default_to_the_hermes_auxiliary_model(workspace, monkeyp
 
     partner = job.load_partner("plain")
 
-    assert partner == {"prompt": "Just a prompt.", "provider": "custom:aux", "model": "aux-model"}
+    assert partner == {"prompt": "Just a prompt.", "provider": "custom:aux", "model": "aux-model", "tags": ["wtd", "published"]}
+
+
+def test_partner_file_can_choose_other_experience_tags(workspace, monkeypatch):
+    (job.PARTNER_DIR / "own.md").write_text(
+        "---\ntags: [wtd, draft]\n---\nPrompt.\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(job, "load_hermes_config", lambda: {})
+
+    assert job.load_partner("own")["tags"] == ["wtd", "draft"]
+
+
+def test_public_experience_from_the_text_goes_into_the_prompt(workspace):
+    asked = []
+
+    def recall(query, tags):
+        asked.append((query, tags))
+        return ["Планирование начинается с одного маленького шага."]
+
+    job.run("agent-forge", llm=workspace["llm"], recall=recall)
+
+    (query, tags) = asked[0]
+    assert tags == ("wtd", "published")
+    assert "Keep one Instruction." in query and "Adopt Shared Goals" in query
+    prompt = workspace["prompts"][0]
+    assert "Планирование начинается с одного маленького шага." in prompt
+
+
+def test_an_unreachable_memory_bank_does_not_stop_the_drafting(workspace, capsys):
+    def broken(query, tags):
+        raise OSError("bank down")
+
+    drafts = job.run("agent-forge", llm=workspace["llm"], recall=broken)
+
+    assert drafts == 1
+    assert "memory bank" in capsys.readouterr().err

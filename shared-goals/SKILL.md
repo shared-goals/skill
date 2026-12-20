@@ -105,9 +105,12 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 
 ## Compass.md
 
-`update_compass_markdown` is the only writer. It regenerates `## Shared Goals`
-and, while drafts exist, `## Requested instructions`; other parts are kept in
-place.
+`update_compass_markdown` is the only writer. It regenerates two top-level
+sections, `# Shared Goals requests` (while drafts exist, before the goals)
+and `# Shared Goals`; every other part of the note is kept in place. A
+person's own sections are level-1 headings too (`# TODO`): a level-2 heading
+written directly below a generated section is kept, but it reads as part of
+that section.
 
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
@@ -117,10 +120,11 @@ place.
   completes only the first.
 - A published Instruction is a step line under the member's goal. Kept in the
   plan it is accepted; ticked it is completed; deleted nothing is sent.
-- The partner owner's requested drafts get one line each in `## Requested
-  instructions`, written only while a draft exists (a heading left from an
-  earlier run is removed when none is left); the routine asks, per draft,
-  whether to publish it.
+- The partner owner's requested drafts sit in `# Shared Goals requests`, one
+  `## <username>` group per member, each draft a goal line with the title and
+  the text indented under it and no checkbox. The section is written only
+  while a draft exists (a heading left from an earlier run is removed when
+  none is left); the routine asks, per draft, whether to publish it.
 - Before telling a person what a command does, read its entry point to the
   end: a helper's output reaches the person only through the order of calls
   in `main`, so a fix in the helper is invisible until the entry point calls

@@ -607,14 +607,14 @@ class DailyCompassPureTests(unittest.TestCase):
                     ],
                 }
             )
-        self.assertIn("## Shared Goals", text)
-        self.assertIn("### Mind (never)", text)
-        self.assertIn("### Faith (2d)", text)
-        self.assertIn("### Will (never)", text)
-        self.assertIn("### Feeling (never)", text)
-        self.assertLess(text.index("### Mind"), text.index("### Faith"))
-        self.assertLess(text.index("### Faith"), text.index("### Will"))
-        self.assertLess(text.index("### Will"), text.index("### Feeling"))
+        self.assertIn("# Shared Goals", text)
+        self.assertIn("## Mind (never)", text)
+        self.assertIn("## Faith (2d)", text)
+        self.assertIn("## Will (never)", text)
+        self.assertIn("## Feeling (never)", text)
+        self.assertLess(text.index("## Mind"), text.index("## Faith"))
+        self.assertLess(text.index("## Faith"), text.index("## Will"))
+        self.assertLess(text.index("## Will"), text.index("## Feeling"))
         self.assertIn("- **Homelab #sg-homelab hunger:2d**", text)
         self.assertIn("- [ ] Configure stable homelab infrastructure #sg-homelab", text)
         self.assertIn("- **Music #sg-music hunger:2d**", text)
@@ -628,11 +628,11 @@ class DailyCompassPureTests(unittest.TestCase):
 
     def test_render_shared_goals_section_handles_empty(self) -> None:
         text = sg_module.render_shared_goals_section({"dimensions": []})
-        self.assertIn("## Shared Goals", text)
-        self.assertIn("### Faith (never)", text)
-        self.assertIn("### Will (never)", text)
-        self.assertIn("### Feeling (never)", text)
-        self.assertIn("### Mind (never)", text)
+        self.assertIn("# Shared Goals", text)
+        self.assertIn("## Faith (never)", text)
+        self.assertIn("## Will (never)", text)
+        self.assertIn("## Feeling (never)", text)
+        self.assertIn("## Mind (never)", text)
         self.assertIn("No goals in this dimension.", text)
 
     def test_update_compass_markdown_bootstraps_shared_goals_and_quick_tasks(self) -> None:
@@ -643,9 +643,9 @@ class DailyCompassPureTests(unittest.TestCase):
 
             text = path.read_text(encoding="utf-8")
 
-        self.assertIn("## Shared Goals", text)
-        self.assertIn("## Quick Tasks", text)
-        self.assertEqual(len([line for line in text.splitlines() if line.startswith("## ")]), 2)
+        self.assertIn("# Shared Goals", text)
+        self.assertIn("# Quick Tasks", text)
+        self.assertEqual(len([line for line in text.splitlines() if line.startswith("# ")]), 2)
 
     def test_preview_commit_fields_allows_editing_done_and_next_step(self) -> None:
         # RichUI is the live commit-preview implementation: the interactive

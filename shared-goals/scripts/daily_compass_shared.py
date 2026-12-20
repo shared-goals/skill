@@ -312,9 +312,13 @@ def render_shared_goals_section(
     payload: dict[str, Any],
     default_dimensions: list[str],
     extra_steps: Callable[[dict[str, Any]], list[str]] | None = None,
+    base_level: int = 2,
 ) -> str:
-    """Render `## Shared Goals`. `extra_steps` adds the lines that are steps of a
-    goal but not part of its next step (Instructions, drafts), already final."""
+    """Render the Shared Goals section: the heading at `base_level`, its
+    dimensions one level below (the daily digest keeps 2, Compass.md uses 1 so
+    that every part of the note is a top-level section). `extra_steps` adds the
+    lines that are steps of a goal but not part of its next step (Instructions,
+    drafts), already final."""
     dims = payload.get("dimensions") if isinstance(payload, dict) else None
     if not isinstance(dims, list):
         dims = []
@@ -339,12 +343,13 @@ def render_shared_goals_section(
         if dim not in order:
             order.append(dim)
 
-    lines = ["## Shared Goals", ""]
+    marks = "#" * base_level
+    lines = [f"{marks} Shared Goals", ""]
     for dim in order:
         block = by_name.get(dim, {})
         fed = block.get("last_fed_at") if isinstance(block, dict) else None
         fed_label = f"{hunger_days(fed)}d" if fed else "never"
-        lines.append(f"### {format_dim_label(dim)} ({fed_label})")
+        lines.append(f"{marks}# {format_dim_label(dim)} ({fed_label})")
         lines.append("")
         goals = block.get("goals") if isinstance(block, dict) else None
         if not isinstance(goals, list) or not goals:

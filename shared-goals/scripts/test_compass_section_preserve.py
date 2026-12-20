@@ -86,9 +86,9 @@ def _goal_task_lines(spec: dict, *, checked: tuple[int, ...] = ()) -> list[str]:
 
 def _dimension(name: str, *specs: dict, hunger: str | None = None, checked: tuple[int, ...] = (),
                bold: bool = True) -> list[str]:
-    """One `### Name (hunger)` block; hunger=None means the block has no hunger."""
+    """One `## Name (hunger)` block; hunger=None means the block has no hunger."""
     label = name.capitalize()
-    lines = [f"### {label}{'' if hunger is None else f' ({hunger})'}", ""]
+    lines = [f"## {label}{'' if hunger is None else f' ({hunger})'}", ""]
     for spec in specs:
         lines.append(_goal_headline(spec, hunger, bold=bold))
         lines.extend(_goal_task_lines(spec, checked=checked))
@@ -96,7 +96,7 @@ def _dimension(name: str, *specs: dict, hunger: str | None = None, checked: tupl
 
 
 def _shared_goals_section(*blocks: list[str]) -> str:
-    return "\n".join(["## Shared Goals", "", *sum(blocks, []), ""])
+    return "\n".join(["# Shared Goals", "", *sum(blocks, []), ""])
 
 
 # --- file bodies, built from the goal specs above -----------------------------
@@ -163,9 +163,9 @@ EXISTING_FILE = "\n".join(
         "",
         "Today I learned that things are preserved.",
         "",
-        "## Shared Goals",
+        "# Shared Goals",
         "",
-        "### Mind (3d)",
+        "## Mind (3d)",
         "",
         "- **Old Goal #sg-oldgoal hunger:9d**",
         "  - [x] Old completed line #sg-oldgoal",
@@ -215,7 +215,7 @@ def test_preamble_before_first_heading_survives() -> None:
         text = path.read_text(encoding="utf-8")
 
         assert text.startswith("# My Compass\n\nPreamble line one.\nPreamble line two.\n")
-        assert text.index("# My Compass") < text.index("## Shared Goals")
+        assert text.index("# My Compass") < text.index("# Shared Goals")
 
 
 def test_several_user_sections_keep_relative_order() -> None:
@@ -238,7 +238,7 @@ def test_missing_generated_heading_is_inserted_before_first_user_section() -> No
         path.write_text(
             "\n".join(
                 [
-                    "# Preamble",
+                    "Preamble text.",
                     "",
                     "## Journal",
                     "",
@@ -256,23 +256,24 @@ def test_missing_generated_heading_is_inserted_before_first_user_section() -> No
         sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
-        # insertion order: preamble, ## Shared Goals, then user sections as-is
-        assert text.index("# Preamble") < text.index("## Shared Goals")
-        assert text.index("## Shared Goals") < text.index("## Journal")
+        # insertion order: preamble, # Shared Goals, then user sections as-is
+        assert text.index("Preamble text.") < text.index("# Shared Goals")
+        assert text.index("# Shared Goals") < text.index("## Journal")
         assert text.index("## Journal") < text.index("## Quick Tasks")
         assert "Journal body." in text
         assert "- [ ] Quick one" in text
-        # `## Shared Goals` is the only section the CLI ever inserts
-        assert len([line for line in text.splitlines() if line.startswith("## ")]) == 3
+        # `# Shared Goals` is the only top-level section: one inserted by the
+        # writer, and the user's note has none of its own.
+        assert [line for line in text.splitlines() if line.startswith("# ")] == ["# Shared Goals"]
 
 
 def test_existing_user_section_is_untouched_when_shared_goals_is_inserted() -> None:
-    """A user section in a file that lacks `## Shared Goals` keeps its place
+    """A user section in a file that lacks `# Shared Goals` keeps its place
     and its body."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(
-            "# Preamble\n\n## Day Notes\n\n- [ ] Keep me note\n\n## Journal\n\nJournal body.\n", encoding="utf-8"
+            "Preamble text.\n\n## Day Notes\n\n- [ ] Keep me note\n\n## Journal\n\nJournal body.\n", encoding="utf-8"
         )
 
         sg.update_compass_markdown(PAYLOAD, path)
@@ -280,17 +281,17 @@ def test_existing_user_section_is_untouched_when_shared_goals_is_inserted() -> N
 
         assert "## Day Notes\n\n- [ ] Keep me note\n" in text
         assert text.count("## Day Notes") == 1
-        # `## Shared Goals` is inserted at the top: after the preamble, before
+        # `# Shared Goals` is inserted at the top: after the preamble, before
         # the first `## ` section — and any user section is such a section.
-        assert text.index("# Preamble") < text.index("## Shared Goals")
-        assert text.index("## Shared Goals") < text.index("## Day Notes")
+        assert text.index("Preamble text.") < text.index("# Shared Goals")
+        assert text.index("# Shared Goals") < text.index("## Day Notes")
         assert text.index("## Day Notes") < text.index("## Journal")
         assert "Journal body." in text
 
 
 def test_user_section_only_file_keeps_it_and_gets_shared_goals_inserted() -> None:
     """A file consisting of a single user section keeps its body, and only
-    `## Shared Goals` is inserted above it."""
+    `# Shared Goals` is inserted above it."""
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text("## Day Notes\n\n- [ ] Keep me note\n", encoding="utf-8")
@@ -300,11 +301,11 @@ def test_user_section_only_file_keeps_it_and_gets_shared_goals_inserted() -> Non
 
         assert text.count("## Day Notes") == 1
         assert "- [ ] Keep me note" in text
-        assert "## Shared Goals" in text
+        assert "# Shared Goals" in text
         # inserted before the first user section
-        assert text.index("## Shared Goals") < text.index("## Day Notes")
-        assert text.count("## Shared Goals") == 1
-        assert "## Quick Tasks" not in text
+        assert text.index("# Shared Goals") < text.index("## Day Notes")
+        assert text.count("# Shared Goals") == 1
+        assert "# Quick Tasks" not in text
 
 
 def test_absent_file_bootstraps_with_quick_tasks_seed() -> None:
@@ -315,12 +316,12 @@ def test_absent_file_bootstraps_with_quick_tasks_seed() -> None:
         sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
-        assert "## Shared Goals" in text
-        assert "## Quick Tasks" in text
-        assert len([line for line in text.splitlines() if line.startswith("## ")]) == 2
-        assert text.index("## Shared Goals") < text.index("## Quick Tasks")
+        assert "# Shared Goals" in text
+        assert "# Quick Tasks" in text
+        assert len([line for line in text.splitlines() if line.startswith("# ")]) == 2
+        assert text.index("# Shared Goals") < text.index("# Quick Tasks")
         # seeded empty section: no checkbox items under it
-        quick_tail = text.split("## Quick Tasks", 1)[1]
+        quick_tail = text.split("# Quick Tasks", 1)[1]
         assert "- [ ]" not in quick_tail
 
 
@@ -355,26 +356,26 @@ def test_resembling_user_heading_is_preserved() -> None:
 
 SHARED_GOALS_WITH_USER_LINE = "\n".join(
     [
-        "## Shared Goals",
+        "# Shared Goals",
         "",
-        "### Mind (2d)",
+        "## Mind (2d)",
         "",
         "- **Homelab #sg-homelab hunger:2d**",
         "  - [x] Platform step one #sg-homelab",
         "  - [ ] Platform step two #sg-homelab",
         "  - [ ] My extra line #sg-homelab",
         "",
-        "### Faith (1d)",
+        "## Faith (1d)",
         "",
         "- **Finance #sg-finance hunger:1d**",
         "  - [ ] Plan budget #sg-finance",
         "",
-        "### Will (never)",
+        "## Will (never)",
         "",
         "- **Music #sg-music hunger:0d**",
         "  - [ ] Organize library #sg-music",
         "",
-        "### Feeling (never)",
+        "## Feeling (never)",
         "",
         "- **Empty #sg-empty hunger:0d**",
         "",
@@ -383,25 +384,25 @@ SHARED_GOALS_WITH_USER_LINE = "\n".join(
 
 SHARED_GOALS_COMPLETED_CLEAN = "\n".join(
     [
-        "## Shared Goals",
+        "# Shared Goals",
         "",
-        "### Mind (2d)",
+        "## Mind (2d)",
         "",
         "- Homelab #sg-homelab hunger:2d",
         "  - [x] Platform step one #sg-homelab",
         "  - [ ] Platform step two #sg-homelab",
         "",
-        "### Faith (1d)",
+        "## Faith (1d)",
         "",
         "- Finance #sg-finance hunger:1d",
         "  - [ ] Platform budget review #sg-finance",
         "",
-        "### Will (never)",
+        "## Will (never)",
         "",
         "- Music #sg-music hunger:0d",
         "  - [ ] Organize library #sg-music",
         "",
-        "### Feeling (never)",
+        "## Feeling (never)",
         "",
         "- Empty #sg-empty hunger:0d",
         "",
@@ -490,8 +491,8 @@ def test_move_lines_creates_section_at_end_of_file_when_absent() -> None:
 
     result = sg.move_lines_to_quick_tasks(text, ["Orphan one", "Orphan two"])
 
-    assert result.index("## Journal") < result.index("## Quick Tasks")
-    tail = result.split("## Quick Tasks", 1)[1]
+    assert result.index("## Journal") < result.index("# Quick Tasks")
+    tail = result.split("# Quick Tasks", 1)[1]
     assert "- [ ] Orphan one" in tail
     assert "- [ ] Orphan two" in tail
 
@@ -709,9 +710,9 @@ def test_sync_prompts_and_creates_planning_commit_for_user_added_lines() -> None
         assert ui.minutes_calls == [("Finance", 1)]
         assert ui.happy_calls == []
         # Accepted planning commit: the line lives on the platform now, it must
-        # NOT also be moved into ## Quick Tasks (duplication regression guard).
+        # NOT also be moved into # Quick Tasks (duplication regression guard).
         final_text = path.read_text(encoding="utf-8")
-        assert "## Quick Tasks" not in final_text
+        assert "# Quick Tasks" not in final_text
 
 
 def test_sync_declined_lines_move_to_quick_tasks() -> None:
@@ -730,8 +731,8 @@ def test_sync_declined_lines_move_to_quick_tasks() -> None:
         create.assert_not_called()
         assert ui.yes_no_prompts == ["Add 1 line(s) to 'Finance' next steps?"]
         text = path.read_text(encoding="utf-8")
-        assert "## Quick Tasks" in text
-        quick = text.split("## Quick Tasks", 1)[1]
+        assert "# Quick Tasks" in text
+        quick = text.split("# Quick Tasks", 1)[1]
         # exactly ONE copy of the declined line in Quick Tasks (the move list is
         # pre-seeded — a second extend would duplicate it)
         assert quick.count("- [ ] Add quick backup") == 1
@@ -755,7 +756,7 @@ def test_sync_non_tty_moves_lines_with_notice_and_no_prompts() -> None:
         create.assert_not_called()
         assert ui.yes_no_prompts == []
         text = path.read_text(encoding="utf-8")
-        assert "## Quick Tasks" in text
+        assert "# Quick Tasks" in text
         assert "- [ ] Add quick backup" in text
         assert any("Add quick backup" in line for line in ui.lines)
 
@@ -905,7 +906,7 @@ def test_main_skips_refetch_when_sync_creates_no_commits() -> None:
 
 def test_parse_strips_bold_markers_from_goal_title() -> None:
     parsed = sg.parse_completed_goals_from_compass_text(
-        "## Shared Goals\n\n- **Photo #sg-photo hunger:2d**\n  - [ ] task #sg-photo\n"
+        "# Shared Goals\n\n- **Photo #sg-photo hunger:2d**\n  - [ ] task #sg-photo\n"
     )
     assert parsed[0]["goal_title"] == "Photo"
 
@@ -952,7 +953,7 @@ def test_parse_accepts_any_content_line_under_a_goal() -> None:
     tab indent or bare text. Nothing a user types under a goal may be silently
     invisible to the parser (and thus wiped by regeneration)."""
     parsed = sg.parse_completed_goals_from_compass_text(
-        "## Shared Goals\n\n"
+        "# Shared Goals\n\n"
         "- **Homelab #sg-homelab hunger:77d**\n"
         "  - [ ] dashed checkbox task #sg-homelab\n"
         "\tbackup and monitor ruse mtproto with ssh tunnel\n"
@@ -971,7 +972,7 @@ def test_parse_keeps_bare_text_tasks_outside_goal_blocks() -> None:
     """Bare text only becomes a task INSIDE a goal block; a stray line after a
     heading with no goal above must not materialize a goal."""
     parsed = sg.parse_completed_goals_from_compass_text(
-        "## Shared Goals\n\n### Mind (2d)\n\n- No goals in this dimension.\n"
+        "# Shared Goals\n\n## Mind (2d)\n\n- No goals in this dimension.\n"
     )
     assert parsed == []
 
@@ -980,7 +981,7 @@ def test_parse_accepts_plain_dash_lines_as_tasks() -> None:
     """A line under a goal without a checkbox is still a task — the checkbox
     only marks completion. Users paste plain lines under goals."""
     parsed = sg.parse_completed_goals_from_compass_text(
-        "## Shared Goals\n\n"
+        "# Shared Goals\n\n"
         "- **Photo #sg-photo hunger:2d**\n"
         "  - [ ] checkbox task #sg-photo\n"
         "- plain task without checkbox\n"
@@ -995,12 +996,12 @@ def test_parse_ends_goal_block_at_headings() -> None:
     """A plain line after a dimension heading (e.g. "- No goals in this
     dimension.") must not attach to the previous goal's block."""
     parsed = sg.parse_completed_goals_from_compass_text(
-        "## Shared Goals\n\n"
-        "### Faith (1d)\n\n"
+        "# Shared Goals\n\n"
+        "## Faith (1d)\n\n"
         "- **WTD text #sg-wtd-writing hunger:1d**\n"
         "  - [ ] real task #sg-wtd-writing\n"
         "\n"
-        "### Mind (2d)\n\n"
+        "## Mind (2d)\n\n"
         "- No goals in this dimension.\n"
     )
     assert len(parsed) == 1
@@ -1019,9 +1020,9 @@ def test_main_keeps_none_payload_error_path() -> None:
 
 PLANNING_ONLY_GOAL_FILE = "\n".join(
     [
-        "## Shared Goals",
+        "# Shared Goals",
         "",
-        "### Mind (1d)",
+        "## Mind (1d)",
         "",
         "- **Finance #sg-finance hunger:1d**",
         "  - [ ] Platform budget review #sg-finance",

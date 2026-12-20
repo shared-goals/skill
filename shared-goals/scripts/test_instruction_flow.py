@@ -70,27 +70,31 @@ def _goal(**extra) -> dict:
 INSTRUCTION_LINE = sgp.instruction_step_text(INSTRUCTION)
 GOAL_HEAD = "- Writing #sg-writing hunger:2d"
 
-# A representative Compass.md carrying a stale `## Requested instructions`
+# A representative Compass.md carrying a stale `# Shared Goals requests`
 # section from an earlier run (plus a heading that merely resembles it, which
-# is user content and must stay).
+# is user content and must stay). The generated parts are top-level sections.
 EXISTING_FILE = "\n".join(
     [
         "# My Compass",
         "",
         "Preamble line.",
         "",
-        "## Shared Goals",
+        "# Shared Goals",
         "",
-        "### Mind (9d)",
+        "## Mind (9d)",
         "",
         "- **Old Goal #sg-oldgoal hunger:9d**",
         "  - [ ] Old stale line #sg-oldgoal",
         "",
-        "## Requested instructions",
+        "# Shared Goals requests",
         "",
-        "- Draft Instruction — Stale draft: Forget me.",
+        "## member-one",
         "",
-        "## Requested instructions archive",
+        "- **Old Goal #sg-oldgoal**",
+        "  - **Stale draft**",
+        "    Forget me.",
+        "",
+        "# Shared Goals requests archive",
         "",
         "An archived request, kept by the user.",
         "",
@@ -115,14 +119,22 @@ def _draft_item(instruction_id: str, *, goal_id: str = "sg-writing", goal_title:
     }
 
 
-def _draft_section(*items: dict) -> list[str]:
-    """The expected `## Requested instructions` block, as the writer renders it."""
-    return ["## Requested instructions", "", *[sgp.requested_instruction_line(item) for item in items]]
+def _draft_section(*items: dict) -> str:
+    """The expected `# Shared Goals requests` section, as the writer renders it."""
+    lines = ["# Shared Goals requests", "", "## member-one", ""]
+    for item in items:
+        lines += [
+            f"- **{item['goal_title']} #{item['goal_id']}**",
+            f"  - **{item['title']}**",
+            f"    {item['body']}",
+            "",
+        ]
+    return "\n".join(lines)
 
 
 def _write_compass(path, *lines: str) -> None:
     path.write_text(
-        "\n".join(["## Shared Goals", "", "### Faith", GOAL_HEAD, *lines, "", "## Quick Tasks", ""]),
+        "\n".join(["# Shared Goals", "", "## Faith", GOAL_HEAD, *lines, "", "## Quick Tasks", ""]),
         encoding="utf-8",
     )
 
@@ -440,31 +452,75 @@ def test_compass_update_renders_the_file_before_the_commit_flow(tmp_path, monkey
 
     assert compass_update.main() == 0
 
-    assert "Draft Instruction — Writing (#sg-writing, member-one): Start with one short chapter" in seen["text"]
+    # The file is written before the questions: the draft is in it as the
+    # three-line item of the owner's goal shape.
+    assert (
+        "- **Writing #sg-writing**\n  - **Start with one short chapter**\n"
+        "    Write the chapter you know best, in one sitting."
+    ) in seen["text"]
 
 
-# --- the ## Requested instructions section ---------------------------------------
+# --- the # Shared Goals requests section ----------------------------------------
 
 
-def test_requested_section_lists_drafts_after_shared_goals(tmp_path):
-    """Two drafts render as one line each, in the new section, right after
-    `## Shared Goals`."""
+def test_shared_goals_is_a_top_level_section_with_dimensions_inside(tmp_path):
+    """`# Shared Goals` is a top-level section; its dimensions sit one level
+    below it. With no drafts it is the only generated section."""
+    path = tmp_path / "Compass.md"
+    path.write_text("# TODO\n\n- [ ] Mine\n", encoding="utf-8")
+
+    sgp.update_compass_markdown(_payload(_goal()), path)
+    text = path.read_text(encoding="utf-8")
+
+    assert text.startswith("# Shared Goals\n\n## Faith")
+    assert "\n## Mind (never)\n" in text
+    assert "## Shared Goals\n" not in text
+    # The user's own section stays byte-identical, after the generated ones.
+    assert text.endswith("# TODO\n\n- [ ] Mine\n")
+
+
+def test_requests_are_grouped_by_member_before_shared_goals(tmp_path):
+    """One `## <username>` group per member, in alphabetical order, each
+    request a goal line with the draft indented under it. No checkbox. The
+    `expected` block ends after the last group."""
     path = tmp_path / "Compass.md"
     path.write_text("# Compass\n\n## Day Notes\n\nA note.\n", encoding="utf-8")
     payload = _payload(_goal())
-    payload["drafts"] = [_draft_item("d-1"), _draft_item("d-2", goal_id="sg-x", goal_title="X Goal")]
+    payload["drafts"] = [
+        _draft_item("d-1"),
+        _draft_item("d-2", goal_id="sg-x", goal_title="X Goal"),
+        _draft_item("d-3", goal_id="sg-y", goal_title="Y Goal"),
+    ]
+    payload["drafts"][1]["member"] = {"username": "anna", "display_name": "Anna"}
 
     sgp.update_compass_markdown(payload, path)
     text = path.read_text(encoding="utf-8")
 
-    assert "\n".join(_draft_section(_draft_item("d-1"), _draft_item("d-2", goal_id="sg-x", goal_title="X Goal"))) in text
-    assert text.index("## Shared Goals") < text.index("## Requested instructions")
-    # The requested section sits with the other generated sections, above the
-    # first user section.
-    assert text.index("### Mind (never)") < text.index("## Day Notes")
+    expected = (
+        "# Shared Goals requests\n\n"
+        "## anna\n\n"
+        "- **X Goal #sg-x**\n"
+        "  - **Start with one short chapter**\n"
+        "    Write the chapter you know best, in one sitting.\n"
+        "\n"
+        "## member-one\n\n"
+        "- **Writing #sg-writing**\n"
+        "  - **Start with one short chapter**\n"
+        "    Write the chapter you know best, in one sitting.\n"
+        "\n"
+        "- **Y Goal #sg-y**\n"
+        "  - **Start with one short chapter**\n"
+        "    Write the chapter you know best, in one sitting.\n"
+    )
+    assert expected.rstrip("\n") in text
+    requests = text[text.index("# Shared Goals requests") : text.index("# Shared Goals\n")]
+    assert "- [ ]" not in requests
+    # The requests section comes before the goals, and both above the user's
+    # own section.
+    assert text.index("# Shared Goals requests\n") < text.index("# Shared Goals\n") < text.index("## Day Notes")
 
 
-def test_requested_line_collapses_every_part_to_one_line():
+def test_request_block_collapses_every_part_to_one_line():
     item = {
         "instruction_id": "d-9",
         "title": "Multi\n line   title",
@@ -474,53 +530,106 @@ def test_requested_line_collapses_every_part_to_one_line():
         "goal_title": "Some\n Goal",
         "member": {"username": "partner\north"},
     }
-    assert sgp.requested_instruction_line(item) == (
-        "- Draft Instruction — Some Goal (#sg-goal, partner orth): Multi line title: Body with newlines and spaces"
+    assert sgp.requested_instruction_block(item) == (
+        "- **Some Goal #sg-goal**\n"
+        "  - **Multi line title**\n"
+        "    Body with newlines and spaces"
     )
 
 
-def test_no_drafts_removes_a_stale_section_and_keeps_the_rest_byte_identical(tmp_path):
-    """A `## Requested instructions` heading left from an earlier run must not
-    go stale: with no draft in the feed the whole section is removed, and every
-    other byte of the file stays."""
+def test_request_username_heading_is_one_line():
+    item = _draft_item("d-1")
+    item["member"] = {"username": "An\na"}
+    assert sgp.request_member_heading(item) == "## An a"
+
+
+def test_requests_section_rerenders_byte_identically(tmp_path):
+    path = tmp_path / "Compass.md"
+    path.write_text("# TODO\n\n- [ ] Mine\n", encoding="utf-8")
+    payload = _payload(_goal())
+    payload["drafts"] = [_draft_item("d-1")]
+
+    sgp.update_compass_markdown(payload, path)
+    first = path.read_bytes()
+    sgp.update_compass_markdown(payload, path)
+
+    assert path.read_bytes() == first
+
+
+def test_no_drafts_removes_a_stale_requests_section(tmp_path):
+    """A `# Shared Goals requests` section left from an earlier run must not
+    go stale: with no draft in the feed the whole section is removed."""
     path = tmp_path / "Compass.md"
     path.write_text(EXISTING_FILE, encoding="utf-8")
 
     sgp.update_compass_markdown(_payload(_goal()), path)
     text = path.read_text(encoding="utf-8")
 
-    # The exact generated heading is gone as a line; the user heading that
-    # merely starts with it stays (the prefix is checked with a following "a"
-    # so the archive heading is the only witness for its own presence).
-    assert "## Requested instructions\n" not in text
-    assert "## Requested instructionsa" not in text
-    assert "## Requested instructions archive\n" in text
-    stale_block = "## Requested instructions\n\n- Draft Instruction — Stale draft: Forget me.\n"
-    assert stale_block in EXISTING_FILE
-    expected = EXISTING_FILE.replace(stale_block, "")
-    # Only the two generated sections (`## Shared Goals` replaces its block in
-    # place; `## Requested instructions` is dropped) change. Everything
-    # user-owned keeps its exact bytes, in place: the preamble above the first
-    # generated heading, and every user section below it.
-    gen_first = expected.index("## Shared Goals")
-    assert expected[:gen_first] == text[: text.index("## Shared Goals")]
-    user_tail_marker = "## Requested instructions archive"
-    assert expected[expected.index(user_tail_marker):] == text[text.index(user_tail_marker):]
-    # The removed section left nothing behind: no draft line, no stray heading.
-    assert "Stale draft" not in text
-    assert "Forget me" not in text
+    assert "# Shared Goals requests\n" not in text
+    assert "Forget me." not in text
+    # The user heading that merely starts with the generated one stays.
+    assert "# Shared Goals requests archive\n" in text
+    assert "An archived request, kept by the user." in text
+    user_tail = "# Shared Goals requests archive"
+    assert EXISTING_FILE[EXISTING_FILE.index(user_tail) :] == text[text.index(user_tail) :]
 
 
-def test_resembling_requested_heading_is_user_content(tmp_path):
+def test_resembling_requests_heading_is_user_content(tmp_path):
     """A heading that merely resembles the generated one stays, with its body."""
     path = tmp_path / "Compass.md"
     path.write_text(EXISTING_FILE, encoding="utf-8")
+    payload = _payload(_goal())
+    payload["drafts"] = [_draft_item("d-1")]
+
+    sgp.update_compass_markdown(payload, path)
+    text = path.read_text(encoding="utf-8")
+
+    assert "# Shared Goals requests archive" in text
+    assert "An archived request, kept by the user." in text
+
+
+def test_legacy_level_two_sections_are_migrated_in_place(tmp_path):
+    """A file written by the earlier writer (`## Shared Goals`, `## Requested
+    instructions`) becomes the new layout on the next run, with the user's own
+    sections untouched."""
+    path = tmp_path / "Compass.md"
+    path.write_text(
+        "# TODO\n\n- [ ] Mine\n\n"
+        "## Shared Goals\n\n### Faith (2d)\n\n- **Old #sg-old hunger:2d**\n  - [ ] Old #sg-old\n\n"
+        "## Requested instructions\n\n- Draft Instruction — Old: Forget me.\n",
+        encoding="utf-8",
+    )
+    payload = _payload(_goal())
+    payload["drafts"] = [_draft_item("d-1")]
+
+    sgp.update_compass_markdown(payload, path)
+    text = path.read_text(encoding="utf-8")
+
+    assert text.startswith(
+        "# TODO\n\n- [ ] Mine\n\n# Shared Goals requests\n\n## member-one\n"
+    )
+    assert "# Shared Goals\n\n## Faith" in text
+    assert "\n## Shared Goals\n" not in text
+    assert "Requested instructions" not in text
+    assert "Draft Instruction" not in text
+    assert _draft_section(_draft_item("d-1")) in text
+
+
+def test_completed_goals_are_read_from_the_new_and_the_legacy_layout():
+    new = "# Shared Goals\n\n## Faith\n\n- **Writing #sg-writing hunger:2d**\n  - [x] Done #sg-writing\n"
+    legacy = "## Shared Goals\n\n### Faith\n\n- **Writing #sg-writing hunger:2d**\n  - [x] Done #sg-writing\n"
+    for text in (new, legacy):
+        goals = sgp.parse_completed_goals_from_compass_text(text)
+        assert [goal["completed"] for goal in goals] == [["Done"]]
+
+
+def test_new_file_bootstraps_a_quick_tasks_top_level_section(tmp_path):
+    path = tmp_path / "Compass.md"
 
     sgp.update_compass_markdown(_payload(_goal()), path)
     text = path.read_text(encoding="utf-8")
 
-    assert "## Requested instructions archive" in text
-    assert "An archived request, kept by the user." in text
+    assert text.endswith("\n# Quick Tasks\n")
 
 
 # --- the daily digest -----------------------------------------------------------

@@ -97,7 +97,7 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 |---|---|
 | `daily-compass.py` | The morning digest of the areas and the goals; `--send` delivers it. |
 | `daily-shared-goals-status.py` | Prints the goals as the platform reports them now; sends nothing. |
-| `compass-update.py` | The `compass` command: writes Compass.md, then offers Commits and draft decisions. |
+| `compass-update.py` | The `compass` command: writes Compass.md, then offers Commits and draft decisions; `--join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
 | `sg_mcp.py` | The platform as tools for a chat session. |
 | `partner_drafts.py` | The drafting job of a partner connector. |
 | `sg_register_text.py` | Registers, lists or removes a public text. |
@@ -105,8 +105,9 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 
 ## Compass.md
 
-`update_compass_markdown` is the only writer. It regenerates one section,
-`## Shared Goals`, and preserves every other part of the note in place.
+`update_compass_markdown` is the only writer. It regenerates `## Shared Goals`
+and, while drafts exist, `## Requested instructions`; other parts are kept in
+place.
 
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
@@ -116,8 +117,14 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
   completes only the first.
 - A published Instruction is a step line under the member's goal. Kept in the
   plan it is accepted; ticked it is completed; deleted nothing is sent.
-- The partner owner's own drafts are lines under the owner's Contract for the
-  same goal; the routine asks, per draft, whether to publish it.
+- The partner owner's requested drafts get one line each in `## Requested
+  instructions`, written only while a draft exists (a heading left from an
+  earlier run is removed when none is left); the routine asks, per draft,
+  whether to publish it.
+- Before telling a person what a command does, read its entry point to the
+  end: a helper's output reaches the person only through the order of calls
+  in `main`, so a fix in the helper is invisible until the entry point calls
+  it at the right moment.
 - Compass.md is written before the first question, and again when the routine
   created Commits.
 

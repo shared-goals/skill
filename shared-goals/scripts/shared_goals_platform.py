@@ -378,9 +378,6 @@ def detect_user_added_steps(goals: list[dict[str, Any]], payload: dict[str, Any]
                 for item in _shown_instructions(goal):
                     line = instruction_step_text(item)
                     steps.add(_strip_goal_tag_suffix(line, goal_tag))
-                for item in _drafts(goal):
-                    line = draft_step_text(item)
-                    steps.add(_strip_goal_tag_suffix(line, goal_tag))
 
     out: dict[str, list[str]] = {}
     for goal in goals:
@@ -468,10 +465,22 @@ def instruction_step_text(instruction: dict[str, Any]) -> str:
     )
 
 
-def draft_step_text(instruction: dict[str, Any]) -> str:
+def requested_instruction_line(draft: dict[str, Any]) -> str:
+    """One Compass.md line for one requested draft, every part on a single line.
+
+    Shape: `- Draft Instruction — <goal_title> (#<goal_id>, <member username>):
+    <title>: <body>`. The `#` is added here, so the line stays a plain bullet
+    (never a heading) even when a goal id happens to start with `#`.
+    """
+    goal_id = str(draft.get("goal_id", "")).strip().removeprefix("#")
+    goal_ref = f"#{goal_id}" if goal_id else ""
+    member = draft.get("member") if isinstance(draft.get("member"), dict) else {}
+    username = _one_line(member.get("username"))
+    paren = ", ".join(part for part in [goal_ref, username] if part)
+    goal_part = f"{_one_line(draft.get('goal_title'))}" + (f" ({paren})" if paren else "")
     return (
-        f"Draft Instruction — {_one_line(instruction.get('title'))}: "
-        f"{_one_line(instruction.get('body'))}"
+        f"- Draft Instruction — {goal_part}: "
+        f"{_one_line(draft.get('title'))}: {_one_line(draft.get('body'))}"
     )
 
 
@@ -488,12 +497,13 @@ def _shown_instructions(goal: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
-def _drafts(goal: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        item
-        for item in (goal.get("drafts") if isinstance(goal, dict) else None) or []
-        if isinstance(item, dict)
-    ]
+def owner_drafts(payload: dict[str, Any]) -> list[dict[str, Any]]:
+    """The partner owner's drafts from the compass feed: the top-level `drafts`
+    list, one item per draft, or an empty list when the feed carries none."""
+    items = payload.get("drafts") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return []
+    return [item for item in items if isinstance(item, dict)]
 
 
 def _payload_goal(payload: dict[str, Any], goal_id: str) -> dict[str, Any] | None:
@@ -566,6 +576,41 @@ def create_draft_instruction(
     return _request_json_write(request, timeout)
 
 
+def create_contract(
+    goal_id: str,
+    *,
+    dimension: str,
+    cadence: str,
+    time_minutes: int | None,
+) -> dict[str, Any]:
+    """Join a goal with one Contract; a rejected request raises, as every write.
+
+    Returns the instance's response; `RuntimeError` carries the status code and
+    the instance's own error detail, which is what the caller must show.
+    """
+    built = _agent_request(
+        f"api/v1/goals/{quote(str(goal_id).strip(), safe='')}/contracts",
+        method="POST",
+        body={
+            "cadence": cadence,
+            "time_minutes": time_minutes,
+            "dimension": dimension,
+            "user_approved": True,
+        },
+    )
+    if built is None:
+        raise RuntimeError("Shared Goals API env vars are missing.")
+    request, timeout = built
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Join API failed: {exc.code} {detail}") from exc
+    except (OSError, URLError, ValueError) as exc:
+        raise RuntimeError(f"Join API failed: {exc}") from exc
+
+
 def build_platform_lines(payload: dict[str, Any], *, append_goal_tag: bool = False) -> list[dict[str, str]]:
     dims = payload.get("dimensions") if isinstance(payload, dict) else None
     if not isinstance(dims, list):
@@ -624,16 +669,30 @@ def build_platform_lines(payload: dict[str, Any], *, append_goal_tag: bool = Fal
                 steps.append(step)
             body = "\n".join([*steps, *_instruction_step_lines(goal)])
             out.append(make_line_context(title=title, body=body, signal=""))
+
+    # After the goal lines: one line per draft the partner owner is being asked
+    # to publish.
+    for draft in owner_drafts(payload):
+        out.append(
+            make_line_context(
+                title=f"Requested instruction — {_one_line(draft.get('goal_title'))} ({_member_username(draft)})",
+                body=f"{_one_line(draft.get('title'))}: {_one_line(draft.get('body'))}",
+                signal="",
+            )
+        )
     return out
+
+
+def _member_username(draft: dict[str, Any]) -> str:
+    member = draft.get("member") if isinstance(draft.get("member"), dict) else {}
+    return _one_line(member.get("username"))
 
 
 def _instruction_step_lines(goal: dict[str, Any]) -> list[str]:
     """Steps of a goal that are not part of its next step: the member's open
-    Instructions and the partner owner's own drafts. Compass.md and the digest
-    lines render them from this one list."""
-    return [instruction_step_text(item) for item in _shown_instructions(goal)] + [
-        draft_step_text(item) for item in _drafts(goal)
-    ]
+    Instructions. The partner owner's drafts are not steps of this goal — they
+    live in their own `## Requested instructions` section."""
+    return [instruction_step_text(item) for item in _shown_instructions(goal)]
 
 
 def render_shared_goals_section(payload: dict[str, Any]) -> str:
@@ -713,9 +772,10 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
     and display goes through `ui`, so each caller keeps its own look while this
     core keeps one behavior. Goals without completed items are offered as
     planning commits from their user-added lines; lines that are declined (or
-    cannot be asked, outside a terminal) move to `## Quick Tasks`.
+    cannot be asked, outside a terminal) move to `## Quick Tasks`. After the
+    goals, each draft the partner owner received is offered for publication.
 
-    Returns the number of created commits.
+    Returns the number of created commits (draft publications are not Commits).
     """
     if not path.exists():
         return 0
@@ -726,7 +786,13 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
         return 0
 
     goals = parse_completed_goals_from_compass_text(text)
+    drafts = owner_drafts(payload)
+
+    # The owner's draft questions are independent of the file: even with no
+    # goal to drive the commit flow from, they are asked on a terminal.
     if not goals:
+        if drafts and sys.stdin.isatty():
+            _offer_drafts(ui, payload)
         return 0
 
     user_added = detect_user_added_steps(goals, payload)
@@ -766,7 +832,6 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
                     user_lines=lines,
                     move_list=move_list,
                 )
-            _offer_drafts(ui, payload, goal)
             continue
 
         ui.show_completed(str(goal["goal_title"]), str(goal["goal_tag"]), list(goal["completed"]), list(goal["incomplete"]))
@@ -802,7 +867,10 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
         )
         created += 1
         created += _accept_kept_instructions(ui, payload, goal, contract)
-        _offer_drafts(ui, payload, goal)
+
+    # After every goal has been processed: one publish question per draft the
+    # partner owner received.
+    _offer_drafts(ui, payload)
 
     _apply_move_list(ui, path, text, move_list)
 
@@ -853,18 +921,22 @@ def _accept_kept_instructions(
     return created
 
 
-def _offer_drafts(ui: Any, payload: dict[str, Any], goal: dict[str, Any]) -> None:
-    """The partner owner's drafts under this goal: publish each only on yes."""
-    item = _payload_goal(payload, str(goal["goal_id"]))
-    if not item:
-        return
-    for draft in _drafts(item):
+def _offer_drafts(ui: Any, payload: dict[str, Any]) -> None:
+    """The partner owner's drafts from the feed: publish each only on yes.
+
+    Asked once per draft, after every goal has been processed; the questions do
+    not depend on a goal being present in the file or on a Contract, because a
+    draft is a request to the partner owner, not a step of the owner's goal.
+    Each full draft line is shown before its question — content first.
+    """
+    for draft in owner_drafts(payload):
+        ui.note(requested_instruction_line(draft))
         title = _one_line(draft.get("title"))
         if ui.yes_no(f"Publish draft Instruction '{title}' to the member?"):
             publish_instruction(str(draft.get("instruction_id", "")).strip())
 
 
-GENERATED_COMPASS_HEADINGS = ("Shared Goals",)
+GENERATED_COMPASS_HEADINGS = ("Shared Goals", "Requested instructions")
 QUICK_TASKS_HEADING = "Quick Tasks"
 
 _HEADING_RE = re.compile(r"^##\s+.*$", re.MULTILINE)
@@ -879,8 +951,24 @@ def _iter_heading_positions(text: str) -> list[tuple[int, str]]:
     return out
 
 
+def _render_requested_instructions_section(payload: dict[str, Any]) -> str:
+    """`## Requested instructions` — one line per draft, or an empty string.
+
+    Empty means "nothing to write": `update_compass_markdown` drops the whole
+    section then (a heading with no drafts would only go stale).
+    """
+    lines = [requested_instruction_line(draft) for draft in owner_drafts(payload)]
+    if not lines:
+        return ""
+    return "## Requested instructions\n\n" + "\n".join(lines) + "\n"
+
+
 def _render_generated_sections(payload: dict[str, Any]) -> dict[str, str]:
-    return {"Shared Goals": f"{render_shared_goals_section(payload).strip()}\n"}
+    sections = {"Shared Goals": f"{render_shared_goals_section(payload).strip()}\n"}
+    requested = _render_requested_instructions_section(payload)
+    if requested:
+        sections["Requested instructions"] = requested
+    return sections
 
 
 def _block_text(text: str, start: int, end: int | None) -> str:
@@ -893,13 +981,16 @@ def _block_text(text: str, start: int, end: int | None) -> str:
 def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
     """Write generated Compass sections while preserving user-owned content.
 
-    The only generated heading is `## Shared Goals`. Everything else (preamble
-    before the first heading, other `## ` sections with their bodies) is
-    user-owned content — kept verbatim, in place.
-    A missing `## Shared Goals` is inserted at the top of the note: right after
+    The generated headings are listed in `GENERATED_COMPASS_HEADINGS`
+    (`## Shared Goals`, and `## Requested instructions` while drafts exist).
+    Everything else (preamble before the first heading, other `## ` sections
+    with their bodies) is user-owned content — kept verbatim, in place.
+    A missing generated heading is inserted at the top of the note: right after
     the preamble, before the first user section — never below user content.
+    A generated heading whose content is empty (drafts all gone) is removed from
+    the file — a generated section is never left stale.
     A file that does not exist yet is bootstrapped with an extra, empty
-    `## Quick Tasks` section after the generated one.
+    `## Quick Tasks` section after the generated ones.
     """
     existing = ""
     existed = False
@@ -911,9 +1002,20 @@ def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
             existing = ""
 
     generated = _render_generated_sections(payload)
+    # Titles the writer owns (task list, exact strings). A heading is treated
+    # as generated only when it equals one of these titles EXACTLY: a user
+    # heading that merely starts with a generated one (`## Requested
+    # instructions archive`) is never replaced or dropped.
+    owned_titles = set(GENERATED_COMPASS_HEADINGS)
+    # A known generated heading whose new content is empty (drafts all gone)
+    # must not stay in the file: its whole block is dropped as stale.
+    stale_titles = {title for title in owned_titles if title not in generated}
 
     if not existed:
-        markdown = generated["Shared Goals"] + "\n## Quick Tasks\n"
+        markdown = generated["Shared Goals"]
+        if "Requested instructions" in generated:
+            markdown += "\n" + generated["Requested instructions"]
+        markdown += "\n## Quick Tasks\n"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(markdown, encoding="utf-8")
         return
@@ -924,27 +1026,38 @@ def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
 
     pieces: list[str] = []
     remaining = dict(generated)
+    # A section is only written where its heading already sits, or, when the
+    # heading is absent, at the generated block above the first user section.
+    first_user_index = next(
+        (i for i, (_, title) in enumerate(headings) if title not in owned_titles),
+        len(headings),
+    )
     for index, (start, title) in enumerate(headings):
         end = headings[index + 1][0] if index + 1 < len(headings) else len(existing)
         if title in remaining:
             # The generated block replaces the existing one, in place. A
-            # A heading that merely resembles a generated one (e.g. `## Shared
+            # heading that merely resembles a generated one (e.g. `## Shared
             # Goals Archive`) falls through to the user branch below.
-            pieces.append(remaining.pop(title))
+            block = remaining.pop(title)
+            pieces.append(block)
             if index + 1 < len(headings):
                 pieces.append("\n")
+            elif not block.endswith("\n"):
+                pieces.append("\n")
+            continue
+        if title in stale_titles:
+            # A generated heading with nothing to write (no drafts left): drop
+            # the whole block, so the section never goes stale.
             continue
         pieces.append(_block_text(existing, start, end))
 
     if remaining:
-        # `## Shared Goals` was absent from the file: insert it after the
-        # preamble, before the first user section.
-        block = "".join(generated[name] + "\n" for name in GENERATED_COMPASS_HEADINGS if name in remaining)
-        insert_at = next(
-            (i for i, (_, title) in enumerate(headings) if title not in generated),
-            len(headings),
+        # A generated heading was absent from the file: insert it at the top of
+        # the note — right before the first user section, in heading-list order.
+        block = "".join(
+            generated[name] + "\n" for name in GENERATED_COMPASS_HEADINGS if name in remaining
         )
-        pieces.insert(min(insert_at, len(pieces)), block.rstrip("\n") + "\n")
+        pieces.insert(min(first_user_index, len(pieces)), block.rstrip("\n") + "\n")
 
     if preamble and not preamble.endswith("\n"):
         preamble += "\n"

@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from shared_goals_platform import (
+    create_contract,
     fetch_platform_shared_goals,
     sync_compass_tasks,
     update_compass_markdown,
@@ -64,6 +65,27 @@ class RichUI:
 
     def __init__(self, console: Console | None) -> None:
         self.console = console
+
+    def choice(self, prompt: str, allowed: list[str]) -> str:
+        """Ask for one value out of `allowed`; blank answers keep asking.
+
+        Used by `--join` for the values the operator did not pass on the
+        command line, so the request is complete before anything is sent.
+        """
+        hint = " | ".join(allowed)
+        while True:
+            if Prompt is not None:
+                assert self.console is not None
+                raw = Prompt.ask(f"{prompt} ({hint})", default="", console=self.console)
+            else:
+                raw = input(f"{prompt} ({hint}): ")
+            value = str(raw or "").strip().lower()
+            if value in allowed:
+                return value
+            if self.console:
+                self.console.print(f"[yellow]Please choose one of: {hint}[/yellow]")
+            else:
+                print(f"Please choose one of: {hint}")
 
     def yes_no(self, prompt: str, default: bool = True) -> bool:
         if Confirm is not None:
@@ -186,6 +208,12 @@ class RichUI:
             print(f"- {item}")
 
 
+JOIN_DIMENSIONS = ["faith", "will", "feeling", "mind"]
+JOIN_CADENCES = ["daily", "weekly", "monthly", "occasionally"]
+JOIN_DIMENSION_HINT = " | ".join(JOIN_DIMENSIONS)
+JOIN_CADENCE_HINT = " | ".join(JOIN_CADENCES)
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Interactive Shared Goals Compass updater")
     parser.add_argument(
@@ -204,7 +232,76 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Do not prompt for commit creation from completed tasks",
     )
+    parser.add_argument(
+        "--join",
+        metavar="GOAL_ID",
+        default=None,
+        help="Join this goal with one Contract before the routine runs",
+    )
+    parser.add_argument(
+        "--dimension",
+        default=None,
+        help=f"Contract dimension for --join ({JOIN_DIMENSION_HINT})",
+    )
+    parser.add_argument(
+        "--cadence",
+        default=None,
+        help=f"Contract cadence for --join ({JOIN_CADENCE_HINT})",
+    )
+    parser.add_argument(
+        "--time",
+        default=None,
+        help="Contract time budget in minutes for --join (integer, optional)",
+    )
     return parser.parse_args()
+
+
+def _collect_join_value(ui: "RichUI", field: str, raw: str | None, allowed: list[str]) -> str | None:
+    """Resolve one --join value: validate it, ask for it on a terminal, or fail.
+
+    Returns None (after printing the allowed values) when the value is missing
+    or invalid and the terminal cannot answer — nothing must be sent on a
+    half-known request.
+    """
+    hint = " | ".join(allowed)
+    value = str(raw or "").strip().lower()
+    if value in allowed:
+        return value
+    if sys.stdin.isatty():
+        return ui.choice(f"Contract {field}", allowed)
+    print(f"--join needs a {field}: {hint}", file=sys.stderr)
+    return None
+
+
+def _run_join(args: argparse.Namespace, ui: "RichUI") -> bool:
+    """Join the goal named by --join; True on success.
+
+    Every value is settled before the request is sent: on a terminal a missing
+    dimension/cadence is asked for, outside one it is an error. A join is one
+    Contract and nothing else — no Commit is created for it.
+    """
+    goal_id = str(args.join).strip()
+    dimension = _collect_join_value(ui, "dimension", args.dimension, JOIN_DIMENSIONS)
+    if dimension is None:
+        return False
+    cadence = _collect_join_value(ui, "cadence", args.cadence, JOIN_CADENCES)
+    if cadence is None:
+        return False
+    time_minutes: int | None = None
+    raw_time = str(args.time or "").strip()
+    if raw_time:
+        try:
+            time_minutes = max(0, int(raw_time))
+        except ValueError:
+            print("--time must be an integer number of minutes (or omitted).", file=sys.stderr)
+            return False
+    try:
+        create_contract(goal_id, dimension=dimension, cadence=cadence, time_minutes=time_minutes)
+    except RuntimeError as exc:
+        print(f"Join failed: {exc}", file=sys.stderr)
+        return False
+    print(f"Joined {goal_id} ({dimension}, {cadence})")
+    return True
 
 
 def main() -> int:
@@ -217,6 +314,12 @@ def main() -> int:
     # Shared Goals keys on a user's machine).
     if getattr(args, "env_file", None):
         load_env_file(Path(args.env_file).expanduser())
+
+    # The join comes after the environment: its request needs the key, and
+    # the routine below reads the goal it just joined back from the feed.
+    if getattr(args, "join", None):
+        if not _run_join(args, RichUI(console)):
+            return 1
 
     requested_path = Path(args.compass_path).expanduser()
     path = _resolve_compass_path(args.compass_path)

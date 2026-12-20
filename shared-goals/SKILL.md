@@ -194,6 +194,17 @@ commit flow reads it as a step the user typed and moves it to `## Quick Tasks`.
 A goal's report Commit carries one `source_ref`: when several Instructions are
 ticked done at once, only the first is marked completed.
 
+⛔ PITFALL: the goal is rendered by two writers — `build_platform_lines` (digest
+lines) and `render_shared_goals_section` → `update_compass_markdown` (Compass.md)
+— and they drift: test every new rendered line through BOTH, with a test on the
+Compass.md section, not only on the digest lines. The commit flow reads drafts
+and Instructions from the payload, so it will ask the owner to publish a draft
+the file does not show when the section writer lags behind.
+
+⛔ PITFALL: never assert a rendered `hunger:Nd` value in a test — hunger is days
+since `last_fed_at`, so the value grows while the test ages; assert the label's
+shape (` #<dimension> hunger:`), not its number.
+
 ### MCP server for chat sessions
 
 `scripts/sg_mcp.py` lets an agent use the platform from a chat. It needs only

@@ -138,7 +138,8 @@ a shell function that this skill's setup writes into the shell rc file
 (offered by `make install` of a workplace such as `bongiozzo/whattodo`):
 
 ```bash
-sg                  # update Compass.md, then the questions about Commits and drafts
+sg compass          # update Compass.md, then the questions about Commits and drafts
+                    # (`sg` alone runs this command)
 sg join <goal_id>   # join a goal with one Contract, then run the routine
 sg help             # list the commands
 ```

@@ -791,5 +791,5 @@ def test_help_lists_the_commands_and_calls_nothing(monkeypatch, capsys):
 
     assert compass_update.main() == 0
     out = capsys.readouterr().out
-    for command in ("sg", "sg join <goal_id>", "sg help"):
+    for command in ("sg compass", "sg join <goal_id>", "sg help"):
         assert command in out

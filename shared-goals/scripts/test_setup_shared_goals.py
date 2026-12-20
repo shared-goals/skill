@@ -361,16 +361,14 @@ class TestShellAlias:
         assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "present"
         assert rc_file.read_text(encoding="utf-8") == text
 
-    def test_the_old_compass_alias_written_by_this_setup_is_removed(self, workplace, tmp_path):
-        """The setup wrote `alias compass` in an earlier version: its own line
-        goes when `sg` is written; any other line of the rc file stays."""
+    def test_the_rc_file_keeps_every_line_it_had(self, workplace, tmp_path):
+        """`sg` is appended; the setup never edits or removes what was there."""
         rc_file = tmp_path / ".zshrc"
-        old = "alias compass='make -C ~/w compass-update'"
-        rc_file.write_text(f"export A=1\n{self.MARKER}\n{old}\n", encoding="utf-8")
+        rc_file.write_text("export A=1\nalias compass='my own thing'\n", encoding="utf-8")
         assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "added"
         text = rc_file.read_text(encoding="utf-8")
-        assert old not in text and "sg() {" in text
-        assert text.startswith("export A=1\n")
+        assert text.startswith("export A=1\nalias compass='my own thing'\n")
+        assert "sg() {" in text
 
     def test_alias_declined_writes_nothing(self, workplace, tmp_path):
         rc_file = tmp_path / ".zshrc"

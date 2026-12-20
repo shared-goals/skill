@@ -97,7 +97,7 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 |---|---|
 | `daily-compass.py` | The morning digest of the areas and the goals; `--send` delivers it. |
 | `daily-shared-goals-status.py` | Prints the goals as the platform reports them now; sends nothing. |
-| `compass-update.py` | The `sg` command: writes Compass.md, then offers Commits and draft decisions; `sg join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
+| `compass-update.py` | The `sg` command: `sg` (the same as `sg compass`) writes Compass.md, then offers Commits and draft decisions; `sg join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
 | `sg_mcp.py` | The platform as tools for a chat session. |
 | `partner_drafts.py` | The drafting job of a partner connector. |
 | `sg_register_text.py` | Registers, lists or removes a public text. |

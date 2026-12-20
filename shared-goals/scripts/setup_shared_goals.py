@@ -223,7 +223,6 @@ def install_terminal_profile(
 
 COMMAND_NAME = "sg"
 COMMAND_MARKER = "# added by shared-goals setup"
-OLD_ALIAS_PREFIX = "alias compass="  # written by an earlier version of this setup
 SKILL_SCRIPTS = Path(__file__).resolve().parent
 
 
@@ -254,9 +253,8 @@ def ensure_shell_alias(rc_file: str, workplace: str, *, ask: Ask | None = None) 
 
     Returns: "added" | "present" | "declined" | "foreign". A pre-existing
     `sg` command NOT written by this setup is never touched — it is the
-    user's own binding and this tool does not know its meaning. The
-    `compass` alias this setup wrote in an earlier version goes when `sg`
-    is written: only that one line, and the marker that announced it.
+    user's own binding and this tool does not know its meaning. `sg` is
+    appended; no other line of the rc file is changed or removed.
     """
     path = Path(rc_file).expanduser()
     line = f'{COMMAND_NAME}() {{ {sg_command(workplace)} "$@"; }}'
@@ -269,16 +267,12 @@ def ensure_shell_alias(rc_file: str, workplace: str, *, ask: Ask | None = None) 
     answer = ask_line(f"Add `{COMMAND_NAME}` shell command to {path}? [y/N] ", ask=ask)
     if answer.strip().lower() not in {"y", "yes"}:
         return "declined"
-    kept: list[str] = []
-    for raw in existing.splitlines():
-        if raw.startswith(OLD_ALIAS_PREFIX) and kept and kept[-1] == COMMAND_MARKER:
-            kept.pop()
-            continue
-        kept.append(raw)
-    text = "\n".join(kept)
-    if text and not text.endswith("\n\n"):
-        text += "\n"
-    path.write_text(f"{text}{COMMAND_MARKER}\n{line}\n", encoding="utf-8")
+    with path.open("a", encoding="utf-8") as handle:
+        if existing:
+            if not existing.endswith("\n"):
+                handle.write("\n")
+            handle.write("\n")
+        handle.write(f"{COMMAND_MARKER}\n{line}\n")
     return "added"
 
 

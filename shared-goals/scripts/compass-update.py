@@ -214,7 +214,8 @@ JOIN_CADENCE_HINT = " | ".join(JOIN_CADENCES)
 
 
 HELP_TEXT = """Commands:
-  sg                  Update Compass.md, then offer the Commits and the drafts
+  sg compass          Update Compass.md, then offer the Commits and the drafts
+                      (`sg` alone runs this command)
   sg join <goal_id>   Join a goal with one Contract, then run the routine
   sg help             Show this list
 Options of join: --dimension, --cadence, --time; a missing value is asked for."""
@@ -241,11 +242,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["compass-update", "join", "help"],
-        default="compass-update",
-        help="What to do: `compass-update` (the default) writes Compass.md and "
-        "offers the Commits; `join GOAL_ID` joins one goal with a Contract "
-        "first, then runs the routine; `help` lists the commands",
+        choices=["compass", "join", "help"],
+        default="compass",
+        help="What to do: `compass` (the default, so `sg` alone runs it) writes "
+        "Compass.md and offers the Commits; `join GOAL_ID` joins one goal with a "
+        "Contract first, then runs the routine; `help` lists the commands",
     )
     parser.add_argument(
         "goal_id",

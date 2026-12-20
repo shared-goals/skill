@@ -228,6 +228,10 @@ def main() -> int:
         print("Shared Goals platform unavailable; Compass.md left unchanged.", file=sys.stderr)
         return 1
 
+    # The file is rendered first: the person reads it while the flow asks its
+    # questions, so a draft must already be there when the publish question comes.
+    update_compass_markdown(payload, path)
+
     created = 0
     if not args.no_sync_completed:
         created = sync_compass_tasks(path, payload, RichUI(console))
@@ -239,8 +243,7 @@ def main() -> int:
         # from a stale payload and freshly committed next steps vanish from it.
         if created:
             payload = fetch_platform_shared_goals() or payload
-
-    update_compass_markdown(payload, path)
+            update_compass_markdown(payload, path)
 
     # One explicit final line: the operator reads the terminal after the flow
     # and needs a single-glance verdict of what the run accomplished.

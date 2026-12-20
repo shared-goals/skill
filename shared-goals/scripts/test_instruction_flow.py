@@ -260,3 +260,32 @@ def test_draft_is_published_only_after_the_owner_says_yes(platform, tmp_path):
     platform.clear()
     assert sgp.sync_compass_tasks(path, payload, FakeUI(answer=False)) == 0
     assert platform == []
+
+
+def test_compass_update_renders_the_file_before_the_commit_flow(tmp_path, monkeypatch):
+    """The owner reads Compass.md while the routine asks its questions: the file
+    is rendered from the live feed first, so a draft is visible before the
+    question to publish it."""
+    import importlib
+    import sys
+
+    compass_update = importlib.import_module("compass-update")
+
+    path = tmp_path / "Compass.md"
+    path.write_text("# Compass\n\n## Day Notes\n", encoding="utf-8")
+    goal = _goal(drafts=[{**_instruction(), "instruction_id": "d-1"}])
+    seen: dict[str, str] = {}
+
+    def fake_sync(p, payload, ui):
+        seen["text"] = p.read_text(encoding="utf-8")
+        return 0
+
+    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: _payload(goal))
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", fake_sync)
+    monkeypatch.setattr(
+        sys, "argv", ["compass-update.py", "--compass-path", str(path), "--env-file", str(tmp_path / ".env")]
+    )
+
+    assert compass_update.main() == 0
+
+    assert "Draft Instruction — Start with one short chapter" in seen["text"]

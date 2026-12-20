@@ -28,7 +28,7 @@ SUBSCRIPTIONS = {
     "result": [
         {
             "contract_id": "c-1",
-            "member": {"username": "vova", "display_name": "Vova", "public_repo": None},
+            "member": {"username": "alex", "display_name": "Alex", "public_repo": None},
             "goal": {"goal_id": "sg-adoption", "title": "Adopt Shared Goals", "description": "Learn."},
             "commits": [
                 {"kind": "planning", "done": None, "next_step": "Expect a first Instruction.", "time_minutes": None, "happy_moment": None},
@@ -94,7 +94,7 @@ def test_first_run_reads_everything_and_drafts_for_contracts_with_commits(worksp
     assert "Expect a first Instruction." in prompt
     assert "The plan appeared." in prompt
     assert "Adopt Shared Goals" in prompt
-    assert "vova" in prompt
+    assert "alex" in prompt
     saved = json.loads((job.STATE_DIR / "partner-agent-forge.json").read_text(encoding="utf-8"))
     assert saved == {"last_run_at": "2026-12-19T15:00:00+00:00"}
 

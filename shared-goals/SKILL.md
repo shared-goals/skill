@@ -360,7 +360,11 @@ using local `references/*.yaml` only.
   reconstruct the state from the morning run log: `<stamp>.log` embeds whole
   LLM/area dumps on very long lines, and per-area `.log` files are not written
   for every area.
-- The rendered `## Shared Goals` note lives in the private vault; when the
+- Compass.md is rendered by the skill version installed on the machine that runs
+  the routine. When a rendered line is missing on another machine, compare that
+  checkout's `git log -1` with the agent host's unpushed commits before
+  diagnosing the feed or the data — a commit that exists only on the agent
+  host reaches a laptop only after a push and a pull.
   vault host is another machine, read the note over ssh. The section is fully
   regenerated, so its `hunger:Nd` counts can lag the live feed by one tick
   between renders — trust the boundary output for the current numbers.

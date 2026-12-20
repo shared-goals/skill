@@ -86,7 +86,9 @@ with `>`. Nothing to grade, no points, no gamification.
 - Rewriting the whole message when one fragment was off — reads as a lecture, and
   then the block gets skipped entirely.
 - Skipping the log step on a clean message: the log keeps only bad days and every
-  trend inflates.
+  trend inflates. Log it with no `--cat`: a category records a fix, and a
+  clean message has none; a category on a clean message counts a fix that
+  never happened.
 - In long multi-task sessions the log step falls off after the first context-heavy
   stretch. At session end, reconcile: every English message of the session should
   have a log row — log the missed ones in one batch (one entry per message, correct

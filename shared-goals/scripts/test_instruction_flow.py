@@ -758,3 +758,38 @@ def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
     first_send = min(i for i, e in enumerate(events) if e.startswith("send:"))
     assert all(e.startswith("ask:") for e in events[:first_send])
     assert "https://sg.example/api/v1/goals/sg-new/contracts" in events[first_send]
+
+
+# --- the vault path comes from the workplace .env; `sg help` ----------------------
+
+
+def test_compass_path_defaults_to_the_vault_of_the_env_file(tmp_path, monkeypatch):
+    """`sg` passes no path: Compass.md lives in the vault named by the env file."""
+    vault = tmp_path / "vault"
+    vault.mkdir()
+    env = tmp_path / ".env"
+    env.write_text(
+        f"SHARED_GOALS_API_BASE_URL=https://sg.example\nSHARED_GOALS_AGENT_KEY_ID=k\n"
+        f"OBSIDIAN_VAULT_PATH={vault}\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("OBSIDIAN_VAULT_PATH", raising=False)
+    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: {"dimensions": [], "drafts": []})
+    monkeypatch.setattr(sys, "argv", ["compass-update.py", "--env-file", str(env), "--no-sync-completed"])
+
+    assert compass_update.main() == 0
+    assert (vault / "Compass.md").exists()
+
+
+def test_help_lists_the_commands_and_calls_nothing(monkeypatch, capsys):
+    monkeypatch.setattr(
+        compass_update,
+        "fetch_platform_shared_goals",
+        lambda: pytest.fail("help must not call the platform"),
+    )
+    monkeypatch.setattr(sys, "argv", ["compass-update.py", "help"])
+
+    assert compass_update.main() == 0
+    out = capsys.readouterr().out
+    for command in ("sg", "sg join <goal_id>", "sg help"):
+        assert command in out

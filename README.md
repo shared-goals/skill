@@ -133,20 +133,19 @@ memory, stateless model calls, platform-owned hunger order — are recorded in
 ### Updating Compass.md
 
 `compass-update.py` is the connector implementation for updating a local
-`Compass.md` from a Shared Goals platform endpoint. In the WTD laptop workflow,
-the user-facing target lives beside WTD ingest in a whattodo checkout's
-Makefile (the reference is `bongiozzo/whattodo`):
+`Compass.md` from a Shared Goals platform endpoint. A person runs it as `sg`,
+a shell function that this skill's setup writes into the shell rc file
+(offered by `make install` of a workplace such as `bongiozzo/whattodo`):
 
 ```bash
-make sg            # the same routine as `sg` without arguments
-make sg ARGS="join <goal_id>"
+sg                  # update Compass.md, then the questions about Commits and drafts
+sg join <goal_id>   # join a goal with one Contract, then run the routine
+sg help             # list the commands
 ```
 
-That target loads `SHARED_GOALS_API_BASE_URL` and `SHARED_GOALS_AGENT_KEY_ID`
-from the WTD repo `.env` or the shell, resolves `Compass.md` from
-`OBSIDIAN_VAULT_PATH` or `~/Compass.md`, and calls this skill's connector
-script. Completed checked items can be proposed as commits; commit creation
-remains user-approved.
+The function loads the workplace `.env` itself and resolves `Compass.md`
+from `OBSIDIAN_VAULT_PATH` there, or `~/Compass.md`. Completed checked items
+can be proposed as commits; commit creation remains user-approved.
 
 WTD reingest is intentionally not triggered here. Reingest of the public WTD
 text is initiated from the WTD/Text Forge workflow.

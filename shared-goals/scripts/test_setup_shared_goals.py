@@ -265,20 +265,23 @@ class TestVaultProfile:
         # The vault's Terminal is a non-interactive shell without the user's
         # PATH: the command must bootstrap the standard uv locations itself.
         monkeypatch.setattr(setup.Path, "home", lambda: pathlib.Path("/home/ana"))
+        skill = setup.Path(setup.__file__).resolve().parent
         assert setup.profile_command(pathlib.Path("/home/ana/work/text")) == (
-            f"{self.ENV_INIT}make -C ~/work/text sg"
+            f"{self.ENV_INIT}uv run --project {skill} python {skill}/compass-update.py "
+            "--env-file ~/work/text/.env"
         )
 
     def test_profile_call_carries_vault_name_and_command(self, vault):
         runner = Runner()
         assert setup.install_terminal_profile(
-            str(vault), "make -C ~/w sg", "Shared Goals", runner=runner
+            str(vault), "uv run compass-update.py", "Shared Goals", runner=runner
         ) is True
         cmd = runner.calls[0]
         assert pathlib.Path(cmd[1]).name == "terminal_profile.py"
         assert cmd[cmd.index("--vault") + 1] == str(vault)
         assert cmd[cmd.index("--name") + 1] == "Shared Goals"
-        assert cmd[cmd.index("--command") + 1] == "make -C ~/w sg"
+        # The vault's shell has no rc file, so the full command travels, not `sg`.
+        assert cmd[cmd.index("--command") + 1] == "uv run compass-update.py"
 
     def test_full_run_installs_the_profile(self, workplace, vault):
         env = workplace / ".env"
@@ -286,7 +289,7 @@ class TestVaultProfile:
         runner = Runner()
         assert setup.run(args_of(env), ask=asker, runner=runner, isatty=True) == 0
         assert len(runner.calls) == 1
-        assert "sg" in runner.calls[0][runner.calls[0].index("--command") + 1]
+        assert "compass-update.py" in runner.calls[0][runner.calls[0].index("--command") + 1]
 
     def test_failed_profile_fails_the_run(self, workplace, vault, capsys):
         env = workplace / ".env"
@@ -347,11 +350,27 @@ class TestShellAlias:
         env.write_text(FULL_ENV, encoding="utf-8")
         assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "added"
         text = rc_file.read_text(encoding="utf-8")
-        # A shell function, not a Make target: it passes the arguments on.
-        assert 'sg() { make -C /home/ana/work/text sg ARGS="$*"; }' in text and self.MARKER in text
+        # A shell function that calls the skill directly: no workplace target.
+        skill = setup._home_relative(str(setup.Path(setup.__file__).resolve().parent))
+        assert (
+            f'sg() {{ uv run --project {skill} python {skill}/compass-update.py '
+            f'--env-file /home/ana/work/text/.env "$@"; }}' in text
+        )
+        assert self.MARKER in text
         # Idempotent: a second run replaces, never duplicates.
         assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "present"
         assert rc_file.read_text(encoding="utf-8") == text
+
+    def test_the_old_compass_alias_written_by_this_setup_is_removed(self, workplace, tmp_path):
+        """The setup wrote `alias compass` in an earlier version: its own line
+        goes when `sg` is written; any other line of the rc file stays."""
+        rc_file = tmp_path / ".zshrc"
+        old = "alias compass='make -C ~/w compass-update'"
+        rc_file.write_text(f"export A=1\n{self.MARKER}\n{old}\n", encoding="utf-8")
+        assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "added"
+        text = rc_file.read_text(encoding="utf-8")
+        assert old not in text and "sg() {" in text
+        assert text.startswith("export A=1\n")
 
     def test_alias_declined_writes_nothing(self, workplace, tmp_path):
         rc_file = tmp_path / ".zshrc"

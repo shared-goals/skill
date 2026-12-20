@@ -36,11 +36,10 @@ except Exception:  # pragma: no cover - graceful fallback when rich is absent.
 def _default_compass_path() -> Path:
     """Compass.md inside the private vault.
 
-    Read from the environment only: the caller resolves .env (the workplace
-    `make compass-update` reads it with env_file and passes the vault here), so
-    this script stays free of any particular .env location — it asks for the
-    vault, it does not go looking for one. An unset vault falls back to $HOME,
-    which keeps the script usable on a machine that was never onboarded.
+    Read from the environment only, after the workplace .env was loaded:
+    `sg` passes no path, the vault is the one the env file names. An unset
+    vault falls back to $HOME, which keeps the script usable on a machine
+    that was never onboarded.
     """
     obsidian_root = Path.home()
     env_vault = os.environ.get("OBSIDIAN_VAULT_PATH", "").strip()
@@ -214,12 +213,19 @@ JOIN_DIMENSION_HINT = " | ".join(JOIN_DIMENSIONS)
 JOIN_CADENCE_HINT = " | ".join(JOIN_CADENCES)
 
 
+HELP_TEXT = """Commands:
+  sg                  Update Compass.md, then offer the Commits and the drafts
+  sg join <goal_id>   Join a goal with one Contract, then run the routine
+  sg help             Show this list
+Options of join: --dimension, --cadence, --time; a missing value is asked for."""
+
+
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Interactive Shared Goals Compass updater")
+    parser = argparse.ArgumentParser(prog="sg", description="Interactive Shared Goals Compass updater")
     parser.add_argument(
         "--compass-path",
-        default=str(_default_compass_path()),
-        help="Compass markdown path",
+        default=None,
+        help="Compass markdown path (default: Compass.md in the vault named by the env file)",
     )
     parser.add_argument(
         "--env-file",
@@ -235,11 +241,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["compass-update", "join"],
+        choices=["compass-update", "join", "help"],
         default="compass-update",
         help="What to do: `compass-update` (the default) writes Compass.md and "
         "offers the Commits; `join GOAL_ID` joins one goal with a Contract "
-        "first, then runs the routine",
+        "first, then runs the routine; `help` lists the commands",
     )
     parser.add_argument(
         "goal_id",
@@ -329,14 +335,21 @@ def main() -> int:
 
     # The join comes after the environment: its request needs the key, and
     # the routine below reads the goal it just joined back from the feed.
+    if args.command == "help":
+        print(HELP_TEXT)
+        return 0
+
     if args.command == "join":
         if not _run_join(args, RichUI(console)):
             return 1
 
-    requested_path = Path(args.compass_path).expanduser()
-    path = _resolve_compass_path(args.compass_path)
-    if requested_path != path and console:
-        console.print(f"[yellow]Using fallback path:[/yellow] {path}")
+    if args.compass_path:
+        requested_path = Path(args.compass_path).expanduser()
+        path = _resolve_compass_path(args.compass_path)
+        if requested_path != path and console:
+            console.print(f"[yellow]Using fallback path:[/yellow] {path}")
+    else:
+        path = _default_compass_path()
 
     payload = fetch_platform_shared_goals()
     if payload is None:

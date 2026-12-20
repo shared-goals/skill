@@ -18,8 +18,8 @@ the model of the platform, the scripts that talk to it, and the Compass routine.
   personal names, area names, machine paths or keys into a tracked file; personal
   files (area yaml, a partner's prompt, deploy notes) live in `references/`,
   which is never committed.
-- The skill carries connector logic only. Commands that a person runs
-  (`sg`, `make install`) live in the workplace repository.
+- The skill carries connector logic only. `sg` is the skill's command; the
+  workplace repository only runs the setup through `make install`.
 - Scripts read three sections of this file by heading: keep `## Dimensions order`,
   `## Area signal` and `## Compass signal` where they are.
 
@@ -225,9 +225,9 @@ The workplace's `make install` runs `setup_shared_goals.py`. With the person's
 consent it asks for three values — instance URL, agent key id, private vault path
 — saves them to the workplace `.env`, and offers the `sg` command and the
 `Shared Goals` terminal profile for the vault. A run without a terminal skips.
-`sg` is a shell function that runs the workplace `make sg` with the given
-arguments, so `sg join <goal>` reaches the routine. The offer of `sg` must run
-on every setup run, also when the values exist.
+`sg` is a shell function that calls this skill's `compass-update.py` with the
+workplace `.env`, so it needs no command in the workplace. The offer of `sg`
+must run on every setup run, also when the values exist.
 
 ## Working on the scripts
 

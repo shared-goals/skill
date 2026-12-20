@@ -2,7 +2,7 @@
 """Shared Goals platform boundary/status script.
 
 Prints boundary JSON for the `shared-goals` area. The interactive Compass
-commit flow lives in `compass-update.py` (`make compass-update`).
+commit flow lives in `compass-update.py` (the `sg` command).
 """
 
 from __future__ import annotations

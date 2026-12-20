@@ -221,23 +221,32 @@ def install_terminal_profile(
     return not any(marker in text for marker in NO_PLUGIN_MARKERS)
 
 
-ALIAS_NAME = "sg"
-ALIAS_MARKER = "# added by shared-goals setup"
+COMMAND_NAME = "sg"
+COMMAND_MARKER = "# added by shared-goals setup"
+OLD_ALIAS_PREFIX = "alias compass="  # written by an earlier version of this setup
+SKILL_SCRIPTS = Path(__file__).resolve().parent
 
 
-def _alias_line(workplace: str) -> str:
-    """The shell command body: the workplace `sg` target, arguments passed on.
-
-    A function, not an alias: `sg join <goal>` must reach the target as
-    arguments, and an alias can only append them after a fixed command.
-    """
-    text = workplace
+def _home_relative(text: str) -> str:
+    """`~`-prefixed where possible: a line read by hand now and then, and a
+    path through `$HOME` survives a username change."""
     home = str(Path.home())
     if text == home:
-        text = "~"
-    elif text.startswith(home + "/"):
-        text = "~/" + text[len(home) + 1 :]
-    return f'{ALIAS_NAME}() {{ make -C {text} sg ARGS="$*"; }}'
+        return "~"
+    if text.startswith(home + "/"):
+        return "~/" + text[len(home) + 1 :]
+    return text
+
+
+def sg_command(workplace: str) -> str:
+    """The routine as one command: the skill's script, the workplace's .env.
+
+    `sg` is a shell function around this line, and the vault's Terminal
+    profile runs the line itself (that shell reads no rc file).
+    """
+    skill = _home_relative(str(SKILL_SCRIPTS))
+    env_file = _home_relative(str(Path(workplace).expanduser() / ".env"))
+    return f"uv run --project {skill} python {skill}/compass-update.py --env-file {env_file}"
 
 
 def ensure_shell_alias(rc_file: str, workplace: str, *, ask: Ask | None = None) -> str:
@@ -245,23 +254,31 @@ def ensure_shell_alias(rc_file: str, workplace: str, *, ask: Ask | None = None) 
 
     Returns: "added" | "present" | "declined" | "foreign". A pre-existing
     `sg` command NOT written by this setup is never touched — it is the
-    user's own binding and this tool does not know its meaning.
+    user's own binding and this tool does not know its meaning. The
+    `compass` alias this setup wrote in an earlier version goes when `sg`
+    is written: only that one line, and the marker that announced it.
     """
     path = Path(rc_file).expanduser()
-    line = _alias_line(workplace)
-    if path.exists():
-        for raw in path.read_text(encoding="utf-8").splitlines():
-            if raw.startswith((f"{ALIAS_NAME}()", f"{ALIAS_NAME} ()")):
-                if ALIAS_MARKER in raw or line in raw:
-                    return "present"
-                return "foreign"
-    answer = ask_line(f"Add `{ALIAS_NAME}` shell command to {path}? [y/N] ", ask=ask)
+    line = f'{COMMAND_NAME}() {{ {sg_command(workplace)} "$@"; }}'
+    existing = path.read_text(encoding="utf-8") if path.exists() else ""
+    for raw in existing.splitlines():
+        if raw.startswith((f"{COMMAND_NAME}()", f"{COMMAND_NAME} ()")):
+            if COMMAND_MARKER in raw or line in raw:
+                return "present"
+            return "foreign"
+    answer = ask_line(f"Add `{COMMAND_NAME}` shell command to {path}? [y/N] ", ask=ask)
     if answer.strip().lower() not in {"y", "yes"}:
         return "declined"
-    with path.open("a", encoding="utf-8") as handle:
-        if path.exists() and path.stat().st_size > 0:
-            handle.write("\n")
-        handle.write(f"{ALIAS_MARKER}\n{line}\n")
+    kept: list[str] = []
+    for raw in existing.splitlines():
+        if raw.startswith(OLD_ALIAS_PREFIX) and kept and kept[-1] == COMMAND_MARKER:
+            kept.pop()
+            continue
+        kept.append(raw)
+    text = "\n".join(kept)
+    if text and not text.endswith("\n\n"):
+        text += "\n"
+    path.write_text(f"{text}{COMMAND_MARKER}\n{line}\n", encoding="utf-8")
     return "added"
 
 
@@ -270,27 +287,17 @@ def profile_command(workplace: Path) -> str:
 
     The vault's Terminal opens a NON-interactive shell: it carries none of the
     user's PATH setup, so `uv` (installed via Homebrew or the astral
-    installer) is invisible to a bare `make`. The command therefore bootstraps
-    the two standard uv locations itself: `~/.local/bin` (astral installer
-    convention) and the Homebrew environment (both Mac prefixes; a no-op
-    elsewhere). An already-initialized environment is unaffected.
-
-    `~`-prefixed workplace where possible: a vault config is read by hand now
-    and then, and a path through `$HOME` survives a username change and reads
-    shorter next to the vault's own paths.
+    installer) is invisible to a bare shell. The command therefore
+    bootstraps the two standard uv locations itself: `~/.local/bin` (astral
+    installer convention) and the Homebrew environment (both Mac prefixes; a
+    no-op elsewhere). An already-initialized environment is unaffected.
     """
-    home = str(Path.home())
-    text = str(workplace)
-    if text == home:
-        text = "~"
-    elif text.startswith(home + "/"):
-        text = "~/" + text[len(home) + 1 :]
     env_init = (
         'export PATH="$HOME/.local/bin:$PATH"; '
         'eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null '
         '|| /usr/local/bin/brew shellenv 2>/dev/null)"; '
     )
-    return f"{env_init}make -C {text} sg"
+    return env_init + sg_command(str(workplace))
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:

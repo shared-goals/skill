@@ -29,7 +29,7 @@ tp = _load_module("terminal_profile_det", SCRIPTS_DIR / "terminal_profile.py")
 
 # The profile shape as it appears in a live vault's data.json: field set and
 # value types must stay byte-exact, so this literal is the contract.
-COMMAND = "make -C ~/work/whattodo sg"
+COMMAND = "uv run compass-update.py --env-file ~/work/whattodo/.env"
 EXPECTED_PROFILE = {
     "type": "integrated",
     "name": "Compass",

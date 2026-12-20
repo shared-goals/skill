@@ -167,6 +167,14 @@ uv run --project scripts python scripts/partner_drafts.py --partner agent-forge
 With nothing new the job exits without calling the model. Drafts are saved in
 the instance and wait for the owner's approval in the compass routine above.
 
+⛔ PITFALL: a `--dry-run` must not advance the last-run marker — otherwise the
+real run that follows asks only for Commits after the dry run and drafts
+nothing for what the dry run saw.
+
+⛔ PITFALL: a partner prompt must say who the member is NOT: without "the member
+is not the connector's owner and their agent is not the owner's agent", the
+model names the owner's agent in drafts meant for a stranger.
+
 Scheduled run: a small no-agent entrypoint in `~/.hermes/scripts/` calls the job
 with the proxies of `.env` cleared, prints nothing on a quiet run and passes on
 errors; register it with Hermes cron:
@@ -175,6 +183,9 @@ errors; register it with Hermes cron:
 hermes cron create "15 * * * *" --name "Agent Forge drafts" \
   --script partner_agent_forge.py --no-agent
 ```
+
+The schedule is the first positional argument (`hermes cron create` has no
+`--schedule` flag); `--script` must point into `~/.hermes/scripts/`.
 
 ⛔ PITFALL: the parser treats every non-empty line under a goal as a task, so a
 new line rendered from the payload (Instructions, drafts) must also be added

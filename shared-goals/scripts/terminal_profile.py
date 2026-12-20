@@ -4,7 +4,7 @@
 Writes (or upserts) one user profile in
 ``<vault>/.obsidian/plugins/terminal/data.json`` so the vault's own Obsidian
 window can open a terminal running a given command — e.g. the interactive
-``make compass-update`` flow.
+``make sg`` flow.
 
 The Terminal plugin (polyipseity/obsidian-terminal) reads data.json at startup,
 so a profile installed while Obsidian is running takes effect after a restart.

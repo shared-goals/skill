@@ -806,7 +806,7 @@ def test_main_prints_final_summary_line(capsys) -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
         args = types.SimpleNamespace(
-            env_file=None, compass_path=str(path), no_sync_completed=True
+            command="compass-update", env_file=None, compass_path=str(path), no_sync_completed=True
         )
         with mock.patch.object(compass_update, "parse_args", return_value=args), \
              mock.patch.object(compass_update, "fetch_platform_shared_goals", return_value={"dimensions": []}), \
@@ -825,7 +825,7 @@ def test_main_fetches_payload_before_syncing() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
         args = types.SimpleNamespace(
-            compass_path=str(path), no_sync_completed=False
+            command="compass-update", compass_path=str(path), no_sync_completed=False
         )
 
         def fake_sync(path, payload, ui):
@@ -860,7 +860,7 @@ def test_main_refetches_payload_after_sync_creates_commits() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
-        args = types.SimpleNamespace(compass_path=str(path), no_sync_completed=False)
+        args = types.SimpleNamespace(command="compass-update", compass_path=str(path), no_sync_completed=False)
 
         with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
             compass_update, "fetch_platform_shared_goals", side_effect=lambda: next(fetches)
@@ -883,7 +883,7 @@ def test_main_skips_refetch_when_sync_creates_no_commits() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
-        args = types.SimpleNamespace(compass_path=str(path), no_sync_completed=False)
+        args = types.SimpleNamespace(command="compass-update", compass_path=str(path), no_sync_completed=False)
 
         def fake_fetch() -> dict:
             fetch_count.append(1)
@@ -927,6 +927,7 @@ def test_env_file_option_loads_workplace_env_before_fetch(monkeypatch, tmp_path)
     monkeypatch.delenv("SHARED_GOALS_AGENT_KEY_ID", raising=False)
 
     args = _argparse.Namespace(
+        command="compass-update",
         env_file=str(env_file),
         compass_path=str(tmp_path / "Compass.md"),
         no_sync_completed=True,
@@ -1008,7 +1009,7 @@ def test_parse_ends_goal_block_at_headings() -> None:
 
 
 def test_main_keeps_none_payload_error_path() -> None:
-    args = types.SimpleNamespace(compass_path="/nonexistent/Compass.md", no_sync_completed=True)
+    args = types.SimpleNamespace(command="compass-update", compass_path="/nonexistent/Compass.md", no_sync_completed=True)
     with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
         compass_update, "fetch_platform_shared_goals", return_value=None
     ):

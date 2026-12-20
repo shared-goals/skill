@@ -69,7 +69,7 @@ class RichUI:
     def choice(self, prompt: str, allowed: list[str]) -> str:
         """Ask for one value out of `allowed`; blank answers keep asking.
 
-        Used by `--join` for the values the operator did not pass on the
+        Used by `join` for the values the operator did not pass on the
         command line, so the request is complete before anything is sent.
         """
         hint = " | ".join(allowed)
@@ -233,31 +233,43 @@ def parse_args() -> argparse.Namespace:
         help="Do not prompt for commit creation from completed tasks",
     )
     parser.add_argument(
-        "--join",
-        metavar="GOAL_ID",
+        "command",
+        nargs="?",
+        choices=["compass-update", "join"],
+        default="compass-update",
+        help="What to do: `compass-update` (the default) writes Compass.md and "
+        "offers the Commits; `join GOAL_ID` joins one goal with a Contract "
+        "first, then runs the routine",
+    )
+    parser.add_argument(
+        "goal_id",
+        nargs="?",
         default=None,
-        help="Join this goal with one Contract before the routine runs",
+        help="The goal to join, after `join`",
     )
     parser.add_argument(
         "--dimension",
         default=None,
-        help=f"Contract dimension for --join ({JOIN_DIMENSION_HINT})",
+        help=f"Contract dimension for join ({JOIN_DIMENSION_HINT})",
     )
     parser.add_argument(
         "--cadence",
         default=None,
-        help=f"Contract cadence for --join ({JOIN_CADENCE_HINT})",
+        help=f"Contract cadence for join ({JOIN_CADENCE_HINT})",
     )
     parser.add_argument(
         "--time",
         default=None,
-        help="Contract time budget in minutes for --join (integer, optional)",
+        help="Contract time budget in minutes for join (integer, optional)",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.goal_id and args.command != "join":
+        parser.error("a goal id follows `join` only")
+    return args
 
 
 def _collect_join_value(ui: "RichUI", field: str, raw: str | None, allowed: list[str]) -> str | None:
-    """Resolve one --join value: validate it, ask for it on a terminal, or fail.
+    """Resolve one join value: validate it, ask for it on a terminal, or fail.
 
     Returns None (after printing the allowed values) when the value is missing
     or invalid and the terminal cannot answer — nothing must be sent on a
@@ -269,18 +281,18 @@ def _collect_join_value(ui: "RichUI", field: str, raw: str | None, allowed: list
         return value
     if sys.stdin.isatty():
         return ui.choice(f"Contract {field}", allowed)
-    print(f"--join needs a {field}: {hint}", file=sys.stderr)
+    print(f"join needs a {field}: {hint}", file=sys.stderr)
     return None
 
 
 def _run_join(args: argparse.Namespace, ui: "RichUI") -> bool:
-    """Join the goal named by --join; True on success.
+    """Join the goal named after `join`; True on success.
 
     Every value is settled before the request is sent: on a terminal a missing
     dimension/cadence is asked for, outside one it is an error. A join is one
     Contract and nothing else — no Commit is created for it.
     """
-    goal_id = str(args.join).strip()
+    goal_id = str(args.goal_id or "").strip()
     dimension = _collect_join_value(ui, "dimension", args.dimension, JOIN_DIMENSIONS)
     if dimension is None:
         return False
@@ -317,7 +329,7 @@ def main() -> int:
 
     # The join comes after the environment: its request needs the key, and
     # the routine below reads the goal it just joined back from the feed.
-    if getattr(args, "join", None):
+    if args.command == "join":
         if not _run_join(args, RichUI(console)):
             return 1
 

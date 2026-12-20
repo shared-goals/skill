@@ -85,7 +85,7 @@ The platform model covers joining a shared Goal, setting a personal Contract, an
 - Run a **Daily Compass** — a daily projection of active contracts across life dimensions
 - Consume the platform `GET /api/v1/compass/next-steps` feed when configured,
   then merge those joined-contract next steps into the Daily Compass runtime
-- Provide the connector used by the WTD `make compass-update` workflow to update
+- Provide the connector used by the WTD `sg` command to update
   local `Compass.md` from the configured Shared Goals platform endpoint
 - Propose checked-off items as platform commits and submit them after user confirmation
 
@@ -138,7 +138,8 @@ the user-facing target lives beside WTD ingest in a whattodo checkout's
 Makefile (the reference is `bongiozzo/whattodo`):
 
 ```bash
-make compass-update
+make sg            # the same routine as `sg` without arguments
+make sg ARGS="join <goal_id>"
 ```
 
 That target loads `SHARED_GOALS_API_BASE_URL` and `SHARED_GOALS_AGENT_KEY_ID`

@@ -616,7 +616,7 @@ def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkey
             "compass-update.py",
             "--compass-path",
             str(path),
-            "--join",
+            "join",
             "sg-new",
             "--dimension",
             "mind",
@@ -663,7 +663,7 @@ def test_main_join_rejected_prints_error_and_exits_1(tmp_path, monkeypatch, caps
     monkeypatch.setattr(
         sys,
         "argv",
-        ["compass-update.py", "--compass-path", str(path), "--join", "sg-x", "--dimension", "mind", "--cadence", "weekly"],
+        ["compass-update.py", "--compass-path", str(path), "join", "sg-x", "--dimension", "mind", "--cadence", "weekly"],
     )
 
     assert compass_update.main() == 1
@@ -694,7 +694,7 @@ def test_main_join_without_terminal_requires_dimension_and_cadence(monkeypatch, 
     monkeypatch.setattr(sgp.sys.stdin, "isatty", NotATty.isatty)
     monkeypatch.setattr(compass_update.sys.stdin, "isatty", NotATty.isatty, raising=False)
     monkeypatch.setattr(
-        sys, "argv", ["compass-update.py", "--compass-path", "/tmp/Compass.md", "--join", "sg-x", "--cadence", "weekly"]
+        sys, "argv", ["compass-update.py", "--compass-path", "/tmp/Compass.md", "join", "sg-x", "--cadence", "weekly"]
     )
 
     assert compass_update.main() == 1
@@ -705,7 +705,7 @@ def test_main_join_without_terminal_requires_dimension_and_cadence(monkeypatch, 
     monkeypatch.setattr(
         sys,
         "argv",
-        ["compass-update.py", "--compass-path", "/tmp/Compass.md", "--join", "sg-x", "--dimension", "mind"],
+        ["compass-update.py", "--compass-path", "/tmp/Compass.md", "join", "sg-x", "--dimension", "mind"],
     )
     assert compass_update.main() == 1
     err = capsys.readouterr().err
@@ -749,7 +749,7 @@ def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
     monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: payload)
     monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
     monkeypatch.setattr(
-        sys, "argv", ["compass-update.py", "--compass-path", str(path), "--join", "sg-new"]
+        sys, "argv", ["compass-update.py", "--compass-path", str(path), "join", "sg-new"]
     )
 
     assert compass_update.main() == 0

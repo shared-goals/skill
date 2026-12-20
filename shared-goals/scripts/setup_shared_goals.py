@@ -143,7 +143,7 @@ def collect_answers(values: dict[str, str], *, ask: Ask | None = None) -> dict[s
                 print(REQUIRED_HINT)
                 continue
             if key == VAULT_PATH_KEY and not Path(expand_home(value)).is_dir():
-                # A bad path must not reach .env: every later compass-update
+                # A bad path must not reach .env: every later `sg`
                 # would run against a vault that is not there.
                 print(f"  warn  vault directory not found: {expand_home(value)}")
                 continue
@@ -221,39 +221,41 @@ def install_terminal_profile(
     return not any(marker in text for marker in NO_PLUGIN_MARKERS)
 
 
-ALIAS_NAME = "compass"
+ALIAS_NAME = "sg"
 ALIAS_MARKER = "# added by shared-goals setup"
 
 
 def _alias_line(workplace: str) -> str:
-    """The alias body: same command the vault terminal profile runs."""
+    """The shell command body: the workplace `sg` target, arguments passed on.
+
+    A function, not an alias: `sg join <goal>` must reach the target as
+    arguments, and an alias can only append them after a fixed command.
+    """
     text = workplace
     home = str(Path.home())
     if text == home:
         text = "~"
     elif text.startswith(home + "/"):
         text = "~/" + text[len(home) + 1 :]
-    return f"alias {ALIAS_NAME}='make -C {text} compass-update'"
+    return f'{ALIAS_NAME}() {{ make -C {text} sg ARGS="$*"; }}'
 
 
 def ensure_shell_alias(rc_file: str, workplace: str, *, ask: Ask | None = None) -> str:
-    """Offer the `compass` shell alias in the user's rc file.
+    """Offer the `sg` shell command in the user's rc file.
 
     Returns: "added" | "present" | "declined" | "foreign". A pre-existing
-    `compass` alias NOT written by this setup is never touched — it is the
+    `sg` command NOT written by this setup is never touched — it is the
     user's own binding and this tool does not know its meaning.
     """
     path = Path(rc_file).expanduser()
     line = _alias_line(workplace)
     if path.exists():
         for raw in path.read_text(encoding="utf-8").splitlines():
-            if raw.startswith(f"alias {ALIAS_NAME}="):
+            if raw.startswith((f"{ALIAS_NAME}()", f"{ALIAS_NAME} ()")):
                 if ALIAS_MARKER in raw or line in raw:
                     return "present"
                 return "foreign"
-            if raw == ALIAS_MARKER:
-                return "present"
-    answer = ask_line(f"Add `{ALIAS_NAME}` shell alias to {path}? [y/N] ", ask=ask)
+    answer = ask_line(f"Add `{ALIAS_NAME}` shell command to {path}? [y/N] ", ask=ask)
     if answer.strip().lower() not in {"y", "yes"}:
         return "declined"
     with path.open("a", encoding="utf-8") as handle:
@@ -288,7 +290,7 @@ def profile_command(workplace: Path) -> str:
         'eval "$(/opt/homebrew/bin/brew shellenv 2>/dev/null '
         '|| /usr/local/bin/brew shellenv 2>/dev/null)"; '
     )
-    return f"{env_init}make -C {text} compass-update"
+    return f"{env_init}make -C {text} sg"
 
 
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
@@ -303,7 +305,7 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument("--profile-name", default="Shared Goals",
                       help="Terminal profile name (default: Shared Goals)")
     parser.add_argument("--shell-rc", default=str(Path.home() / ".zshrc"),
-                      help="Shell rc file for the `compass` alias (default: ~/.zshrc)")
+                      help="Shell rc file for the `sg` command (default: ~/.zshrc)")
     parser.add_argument("--no-profile", action="store_true",
                       help="write .env only; do not touch the vault")
     parser.add_argument("--default", dest="defaults", action="append", default=[],
@@ -374,20 +376,20 @@ def run(args: argparse.Namespace, *, ask: Ask | None = None,
 
 
 def _offer_alias(args: argparse.Namespace, *, ask: Ask | None = None, say=print) -> int:
-    """The `compass` shell alias: same flow, any terminal. Offered, never
-    forced; a foreign existing alias is reported and left alone. Runs on
-    every setup call — idempotent — so an existing installation gains the
-    alias without re-running the full onboarding."""
+    """The `sg` shell command: same flow, any terminal. Offered, never
+    forced; a foreign existing command is reported and left alone. Runs on
+    every setup so that a configured install can still gain the
+    command without re-running the full onboarding."""
     try:
         alias = ensure_shell_alias(args.shell_rc, str(Path(args.workplace).resolve()), ask=ask)
     except Declined:
         alias = "declined"
     if alias == "added":
-        say(f"  ok    `compass` alias added to {args.shell_rc} (restart your shell or `source` it)")
+        say(f"  ok    `sg` command added to {args.shell_rc} (restart your shell or `source` it)")
     elif alias == "foreign":
-        say("  warn  a foreign `compass` alias already exists — left untouched")
+        say("  warn  a foreign `sg` command already exists — left untouched")
     elif alias == "present":
-        say("  ok    `compass` alias already present")
+        say("  ok    `sg` command already present")
     return EXIT_OK
 
 

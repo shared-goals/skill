@@ -74,7 +74,7 @@ class Asker:
                 keys.append(setup.AGENT_KEY_ID_KEY)
             elif "vault" in prompt:
                 keys.append(setup.VAULT_PATH_KEY)
-            elif "alias" in prompt:
+            elif "`sg`" in prompt:
                 keys.append("alias")
             else:
                 keys.append("consent")
@@ -148,14 +148,14 @@ class TestNoNagging:
         assert not (tmp_path / ".zshrc").exists()
 
     def test_complete_env_still_offers_the_alias(self, workplace, vault, tmp_path):
-        """A configured installation gains the `compass` alias without
-        re-running the full onboarding — the alias step runs on every setup."""
+        """A configured installation gains the `sg` command without
+        re-running the full onboarding — the command step runs on every setup."""
         env = workplace / ".env"
         env.write_text(FULL_ENV.replace("~/Vault", str(vault)), encoding="utf-8")
         rc_file = tmp_path / ".zshrc"
         asker = Asker(["y"])
         assert setup.run(args_of(env, shell_rc=str(rc_file)), ask=asker, isatty=True) == 0
-        assert "alias compass=" in rc_file.read_text(encoding="utf-8")
+        assert 'sg() {' in rc_file.read_text(encoding="utf-8")
 
     def test_missing_key_is_reported_when_not_a_terminal(self, workplace, capsys):
         env = workplace / ".env"
@@ -266,19 +266,19 @@ class TestVaultProfile:
         # PATH: the command must bootstrap the standard uv locations itself.
         monkeypatch.setattr(setup.Path, "home", lambda: pathlib.Path("/home/ana"))
         assert setup.profile_command(pathlib.Path("/home/ana/work/text")) == (
-            f"{self.ENV_INIT}make -C ~/work/text compass-update"
+            f"{self.ENV_INIT}make -C ~/work/text sg"
         )
 
     def test_profile_call_carries_vault_name_and_command(self, vault):
         runner = Runner()
         assert setup.install_terminal_profile(
-            str(vault), "make -C ~/w compass-update", "Shared Goals", runner=runner
+            str(vault), "make -C ~/w sg", "Shared Goals", runner=runner
         ) is True
         cmd = runner.calls[0]
         assert pathlib.Path(cmd[1]).name == "terminal_profile.py"
         assert cmd[cmd.index("--vault") + 1] == str(vault)
         assert cmd[cmd.index("--name") + 1] == "Shared Goals"
-        assert cmd[cmd.index("--command") + 1] == "make -C ~/w compass-update"
+        assert cmd[cmd.index("--command") + 1] == "make -C ~/w sg"
 
     def test_full_run_installs_the_profile(self, workplace, vault):
         env = workplace / ".env"
@@ -286,7 +286,7 @@ class TestVaultProfile:
         runner = Runner()
         assert setup.run(args_of(env), ask=asker, runner=runner, isatty=True) == 0
         assert len(runner.calls) == 1
-        assert "compass-update" in runner.calls[0][runner.calls[0].index("--command") + 1]
+        assert "sg" in runner.calls[0][runner.calls[0].index("--command") + 1]
 
     def test_failed_profile_fails_the_run(self, workplace, vault, capsys):
         env = workplace / ".env"
@@ -324,7 +324,7 @@ class TestVaultProfile:
     def test_absent_vault_answer_is_reasked_until_valid(self, workplace, vault, capsys):
         # During onboarding a bad vault path must NOT reach .env: it is
         # re-asked until it resolves to an existing directory. A saved bad
-        # path would poison every later compass-update run.
+        # path would poison every later sg run.
         env = workplace / ".env"
         gone = workplace / "gone"
         asker = Asker(["y", "https://api.example", "key-77", str(gone), str(vault)])
@@ -347,7 +347,8 @@ class TestShellAlias:
         env.write_text(FULL_ENV, encoding="utf-8")
         assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "added"
         text = rc_file.read_text(encoding="utf-8")
-        assert "alias compass=" in text and self.MARKER in text
+        # A shell function, not a Make target: it passes the arguments on.
+        assert 'sg() { make -C /home/ana/work/text sg ARGS="$*"; }' in text and self.MARKER in text
         # Idempotent: a second run replaces, never duplicates.
         assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "present"
         assert rc_file.read_text(encoding="utf-8") == text
@@ -357,11 +358,11 @@ class TestShellAlias:
         assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "n") == "declined"
         assert not rc_file.exists()
 
-    def test_existing_foreign_compass_alias_left_alone(self, workplace, tmp_path):
+    def test_existing_foreign_sg_command_left_alone(self, workplace, tmp_path):
         rc_file = tmp_path / ".zshrc"
-        rc_file.write_text("alias compass='my own thing'\n", encoding="utf-8")
+        rc_file.write_text("sg() { my own thing; }\n", encoding="utf-8")
         assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "foreign"
-        assert rc_file.read_text(encoding="utf-8") == "alias compass='my own thing'\n"
+        assert rc_file.read_text(encoding="utf-8") == "sg() { my own thing; }\n"
 
 
 class TestHomeExpansion:

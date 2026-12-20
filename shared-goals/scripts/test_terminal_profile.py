@@ -29,7 +29,7 @@ tp = _load_module("terminal_profile_det", SCRIPTS_DIR / "terminal_profile.py")
 
 # The profile shape as it appears in a live vault's data.json: field set and
 # value types must stay byte-exact, so this literal is the contract.
-COMMAND = "make -C ~/work/whattodo compass-update"
+COMMAND = "make -C ~/work/whattodo sg"
 EXPECTED_PROFILE = {
     "type": "integrated",
     "name": "Compass",
@@ -206,7 +206,7 @@ def test_backup_created_once_and_never_overwritten() -> None:
         changed["userAdded"] = True
         _write_data(data, changed)
         code, out, _err = _run(
-            ["terminal_profile.py", "--vault", str(vault), "--command", "make -C ~/other compass-update"]
+            ["terminal_profile.py", "--vault", str(vault), "--command", "make -C ~/other sg"]
         )
         assert code == 0
         assert "updated" in out

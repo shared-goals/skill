@@ -19,7 +19,7 @@ the model of the platform, the scripts that talk to it, and the Compass routine.
   files (area yaml, a partner's prompt, deploy notes) live in `references/`,
   which is never committed.
 - The skill carries connector logic only. Commands that a person runs
-  (`compass-update`, `make install`) live in the workplace repository.
+  (`sg`, `make install`) live in the workplace repository.
 - Scripts read three sections of this file by heading: keep `## Dimensions order`,
   `## Area signal` and `## Compass signal` where they are.
 
@@ -97,7 +97,7 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 |---|---|
 | `daily-compass.py` | The morning digest of the areas and the goals; `--send` delivers it. |
 | `daily-shared-goals-status.py` | Prints the goals as the platform reports them now; sends nothing. |
-| `compass-update.py` | The `compass` command: writes Compass.md, then offers Commits and draft decisions; `--join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
+| `compass-update.py` | The `sg` command: writes Compass.md, then offers Commits and draft decisions; `sg join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
 | `sg_mcp.py` | The platform as tools for a chat session. |
 | `partner_drafts.py` | The drafting job of a partner connector. |
 | `sg_register_text.py` | Registers, lists or removes a public text. |
@@ -223,9 +223,11 @@ confirm the exact repository URL with the author, run `sg_register_text.py --rep
 
 The workplace's `make install` runs `setup_shared_goals.py`. With the person's
 consent it asks for three values — instance URL, agent key id, private vault path
-— saves them to the workplace `.env`, and offers the `compass` alias and the
+— saves them to the workplace `.env`, and offers the `sg` command and the
 `Shared Goals` terminal profile for the vault. A run without a terminal skips.
-The offer of the alias must run on every setup run, also when the values exist.
+`sg` is a shell function that runs the workplace `make sg` with the given
+arguments, so `sg join <goal>` reaches the routine. The offer of `sg` must run
+on every setup run, also when the values exist.
 
 ## Working on the scripts
 

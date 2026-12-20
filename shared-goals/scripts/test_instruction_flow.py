@@ -136,7 +136,8 @@ def test_instructions_and_drafts_are_rendered_as_step_lines():
     lines = sgp.build_platform_lines(_payload(goal))
     goal_lines = [line["title"] for line in lines if line["title"].startswith("Writing")]
     assert len(goal_lines) == 1
-    assert goal_lines[0].endswith("hunger:2d")
+    # Hunger is counted from `last_fed_at` to today, so only its shape is fixed.
+    assert " #faith hunger:" in goal_lines[0]
     body = lines[0]["body"].splitlines()
     assert body[0] == "Rewrite the opening."
     assert body[1] == INSTRUCTION_LINE

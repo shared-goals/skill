@@ -622,21 +622,24 @@ def build_platform_lines(payload: dict[str, Any], *, append_goal_tag: bool = Fal
                 if append_goal_tag and goal_tag and goal_tag not in step:
                     step = f"{step} {goal_tag}".strip()
                 steps.append(step)
-            body = "\n".join(steps)
-            # Instructions from the member's partner are steps too: keeping one
-            # accepts it, ticking it completes it. A completed Instruction has
-            # served its purpose and is not shown again.
-            for instruction in _shown_instructions(goal):
-                body += "\n" + instruction_step_text(instruction)
-            # The partner owner's own drafts wait here for the owner's decision.
-            for draft in _drafts(goal):
-                body += "\n" + draft_step_text(draft)
+            body = "\n".join([*steps, *_instruction_step_lines(goal)])
             out.append(make_line_context(title=title, body=body, signal=""))
     return out
 
 
+def _instruction_step_lines(goal: dict[str, Any]) -> list[str]:
+    """Steps of a goal that are not part of its next step: the member's open
+    Instructions and the partner owner's own drafts. Compass.md and the digest
+    lines render them from this one list."""
+    return [instruction_step_text(item) for item in _shown_instructions(goal)] + [
+        draft_step_text(item) for item in _drafts(goal)
+    ]
+
+
 def render_shared_goals_section(payload: dict[str, Any]) -> str:
-    return shared_render_shared_goals_section(payload, DEFAULT_DIMENSIONS)
+    return shared_render_shared_goals_section(
+        payload, DEFAULT_DIMENSIONS, extra_steps=_instruction_step_lines
+    )
 
 
 def _apply_move_list(ui: Any, path: Path, text: str, move_list: list[str]) -> None:

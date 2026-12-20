@@ -10,6 +10,7 @@ import subprocess
 import yaml
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Callable
 from typing import Any, Protocol, TypedDict
 
 VALID_DIMENSIONS = {"faith", "will", "feeling", "mind"}
@@ -307,7 +308,13 @@ def split_steps(text: str) -> list[str]:
     return steps
 
 
-def render_shared_goals_section(payload: dict[str, Any], default_dimensions: list[str]) -> str:
+def render_shared_goals_section(
+    payload: dict[str, Any],
+    default_dimensions: list[str],
+    extra_steps: Callable[[dict[str, Any]], list[str]] | None = None,
+) -> str:
+    """Render `## Shared Goals`. `extra_steps` adds the lines that are steps of a
+    goal but not part of its next step (Instructions, drafts), already final."""
     dims = payload.get("dimensions") if isinstance(payload, dict) else None
     if not isinstance(dims, list):
         dims = []
@@ -357,6 +364,8 @@ def render_shared_goals_section(payload: dict[str, Any], default_dimensions: lis
             for step in split_steps(str(goal.get("next_step_text", ""))):
                 if goal_tag and goal_tag not in step:
                     step = f"{step} {goal_tag}".strip()
+                lines.append(f"  - [ ] {step}")
+            for step in extra_steps(goal) if extra_steps else []:
                 lines.append(f"  - [ ] {step}")
         lines.append("")
 

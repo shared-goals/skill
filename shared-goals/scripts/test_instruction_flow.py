@@ -131,6 +131,24 @@ class _FakeResponse:
 # --- rendering -----------------------------------------------------------------
 
 
+def test_compass_md_section_shows_instructions_and_drafts_as_steps():
+    """Compass.md is the surface where a member reads an Instruction and an
+    owner reads a draft; the section writer must render them, not only the
+    digest lines."""
+    goal = _goal(instructions=[_instruction()], drafts=[{**_instruction(), "instruction_id": "d-1"}])
+    payload = _payload(goal)
+    payload["dimension_order"] = ["faith"]
+
+    section = sgp.render_shared_goals_section(payload)
+
+    steps = [line for line in section.splitlines() if line.startswith("  - [ ] ")]
+    assert f"  - [ ] {INSTRUCTION_LINE}" in section
+    draft_lines = [line for line in steps if line.startswith("  - [ ] Draft Instruction —")]
+    assert draft_lines == [
+        "  - [ ] Draft Instruction — Start with one short chapter: Write the chapter you know best, in one sitting."
+    ]
+
+
 def test_instructions_and_drafts_are_rendered_as_step_lines():
     goal = _goal(instructions=[_instruction()], drafts=[{**_instruction(), "instruction_id": "d-1"}])
     lines = sgp.build_platform_lines(_payload(goal))

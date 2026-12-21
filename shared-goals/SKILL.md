@@ -113,6 +113,9 @@ section.
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
   `# Quick Tasks` and is never dropped silently.
+- A goal just joined has no Commit and so no next step. The compass feed
+  carries it all the same, the writer shows it as a headline alone, and the
+  first line typed under it is offered as a planning Commit.
 - A ticked line starts the Commit flow without a permission question: one
   table shows the ticked lines and the next steps, then the routine asks
   for the minutes and a happy moment, and whether to create the Commit. It
@@ -240,6 +243,11 @@ workplace.
   whose checkout lacks it.
 - Before changing the command's behaviour, agree on the whole list of
   commands in chat and print it in the final report.
+- An argument that starts with `#` can vanish from a command line (a comment
+  in some shells): accept a goal tag with and without `#`, and when a
+  required argument is missing, say how to write it instead of sending the
+  request. A question with allowed values offers what the person already uses
+  most as its default, so Enter keeps it.
 
 ## Working on the scripts
 
@@ -260,9 +268,11 @@ workplace.
   `UV` breaks a subprocess that runs `make` (strip it).
 - A test module is imported by its file name (`compass-update`), while the
   subcommand is `compass`: never replace one with the other in bulk.
-- The test double of the terminal UI takes its canned answers in question
-  order: when the order of the questions changes, change the canned lists in
-  the same commit, or the first question eats the answer meant for another.
+- A test double of the terminal UI answers by the text of the question, never
+  by position: a double fed a list in question order gives the first question
+  the answer meant for another whenever the flow's order changes. Replace an
+  existing positional list with a `{question text: answer}` map when you
+  touch such a test.
 - A morning run may report `ok` after every area failed: read
   `logs/<stamp>.log`. What a cron job runs is stored in `~/.hermes/cron/jobs.json`.
 - Platform Commits store `created_at` as naive UTC.

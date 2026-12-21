@@ -43,7 +43,9 @@ def load_area_config(path: Path) -> AreaConfig:
     return AreaConfig.model_validate({"name": path.stem, **raw, "key": path.stem})
 
 
-def load_active_areas(areas_dir: Path, selected: list[str], log: Callable[[str], None]) -> list[AreaConfig]:
+def load_active_areas(
+    areas_dir: Path, selected: list[str], log: Callable[[str], None]
+) -> list[AreaConfig]:
     wanted = {item.strip().lower() for item in selected if item.strip()}
     areas: list[AreaConfig] = []
     for path in sorted(areas_dir.glob("*.yaml")):

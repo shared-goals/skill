@@ -66,10 +66,16 @@ def write_json_atomic(path: Path, payload: dict) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Install a Terminal profile into an Obsidian vault")
+    parser = argparse.ArgumentParser(
+        description="Install a Terminal profile into an Obsidian vault"
+    )
     parser.add_argument("--vault", required=True, help="Path to the Obsidian vault")
     parser.add_argument("--command", required=True, help="Command the profile runs")
-    parser.add_argument("--name", default=DEFAULT_PROFILE_NAME, help="Profile name (default: Shared Goals)")
+    parser.add_argument(
+        "--name",
+        default=DEFAULT_PROFILE_NAME,
+        help="Profile name (default: Shared Goals)",
+    )
     return parser.parse_args()
 
 
@@ -85,10 +91,16 @@ def main() -> int:
     try:
         data = json.loads(data_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
-        print(f"Error: {data_path} is not readable as valid JSON ({exc}); leaving it untouched", file=sys.stderr)
+        print(
+            f"Error: {data_path} is not readable as valid JSON ({exc}); leaving it untouched",
+            file=sys.stderr,
+        )
         return 1
     if not isinstance(data, dict):
-        print(f"Error: {data_path} does not contain a JSON object; leaving it untouched", file=sys.stderr)
+        print(
+            f"Error: {data_path} does not contain a JSON object; leaving it untouched",
+            file=sys.stderr,
+        )
         return 1
 
     profile = build_profile(args.command, args.name)
@@ -113,7 +125,9 @@ def main() -> int:
 
     action = "updated" if isinstance(previous, dict) else "added"
     print(f"Profile '{args.name}' {action} in {data_path}")
-    print("Restart Obsidian to load the profile (the plugin reads its config at startup).")
+    print(
+        "Restart Obsidian to load the profile (the plugin reads its config at startup)."
+    )
     return 0
 
 

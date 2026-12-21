@@ -87,7 +87,10 @@ def check_signal_guidance_enumeration(area_guidance_section: str) -> tuple[bool,
 
     expected = list(range(1, len(step_nums) + 1))
     if step_nums != expected:
-        return False, f"non-sequential enumeration (found={step_nums}, expected={expected})"
+        return (
+            False,
+            f"non-sequential enumeration (found={step_nums}, expected={expected})",
+        )
 
     return True, f"sequential enumeration found: {step_nums}"
 
@@ -106,7 +109,10 @@ def check_signal_directive_verbs(area_guidance_section: str) -> tuple[bool, str]
 
     if bad:
         verbs = ", ".join(sorted(ACTION_VERBS))
-        return False, f"steps must start with allowed action verbs ({verbs}); found invalid: {', '.join(bad)}"
+        return (
+            False,
+            f"steps must start with allowed action verbs ({verbs}); found invalid: {', '.join(bad)}",
+        )
 
     return True, "all enumerated steps start with allowed action verbs"
 
@@ -124,7 +130,11 @@ def check_signal_scope_addresses(area_guidance_section: str) -> tuple[bool, str]
             has_area_context_signal = True
         if "linecontext `signal`" in low:
             has_line_context_signal = True
-        if "`signal`" in ln and "AreaContext `signal`" not in ln and "LineContext `signal`" not in ln:
+        if (
+            "`signal`" in ln
+            and "AreaContext `signal`" not in ln
+            and "LineContext `signal`" not in ln
+        ):
             ambiguous.append(ln)
 
     if ambiguous:
@@ -142,14 +152,20 @@ def check_signal_scope_addresses(area_guidance_section: str) -> tuple[bool, str]
     return True, "signal references are explicitly scoped to AreaContext/LineContext"
 
 
-def add_check(checks: list[CheckResult], name: str, ok: bool, detail: str, group: str) -> None:
+def add_check(
+    checks: list[CheckResult], name: str, ok: bool, detail: str, group: str
+) -> None:
     checks.append(CheckResult(name=name, ok=ok, detail=detail, group=group))
 
 
 def load_daily_compass_module() -> object:
-    spec = importlib.util.spec_from_file_location("daily_compass_module_for_area_test", DAILY_COMPASS_MODULE_PATH)
+    spec = importlib.util.spec_from_file_location(
+        "daily_compass_module_for_area_test", DAILY_COMPASS_MODULE_PATH
+    )
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"failed to load daily-compass module from {DAILY_COMPASS_MODULE_PATH}")
+        raise RuntimeError(
+            f"failed to load daily-compass module from {DAILY_COMPASS_MODULE_PATH}"
+        )
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)  # type: ignore[attr-defined]
@@ -202,31 +218,93 @@ def collect_skill_checks(
 
     add_check(checks, "yaml_name", bool(name_val), name_val or "missing", "skill")
     add_check(checks, "yaml_dimensions", bool(dims), str(dims), "skill")
-    add_check(checks, "yaml_dimensions_valid", all(d in DIMENSIONS for d in dims), str(dims), "skill")
-    add_check(checks, "yaml_status", status in {"active", "TBD"}, status or "missing", "skill")
+    add_check(
+        checks,
+        "yaml_dimensions_valid",
+        all(d in DIMENSIONS for d in dims),
+        str(dims),
+        "skill",
+    )
+    add_check(
+        checks, "yaml_status", status in {"active", "TBD"}, status or "missing", "skill"
+    )
     add_check(checks, "yaml_skill", bool(skill_name), skill_name or "missing", "skill")
 
-    skill_dir = build_skill_index(HERMES_SKILLS_DIR, CUSTOM_SKILLS_DIR).get(skill_name) if skill_name else None
-    add_check(checks, "skill_found", skill_dir is not None, str(skill_dir) if skill_dir else "not found", "skill")
+    skill_dir = (
+        build_skill_index(HERMES_SKILLS_DIR, CUSTOM_SKILLS_DIR).get(skill_name)
+        if skill_name
+        else None
+    )
+    add_check(
+        checks,
+        "skill_found",
+        skill_dir is not None,
+        str(skill_dir) if skill_dir else "not found",
+        "skill",
+    )
     return skill_dir, name_val, dims, skill_name
 
 
-def collect_signal_guidance_checks(checks: list[CheckResult], area_sec: str, line_sec: str) -> tuple[bool, str]:
+def collect_signal_guidance_checks(
+    checks: list[CheckResult], area_sec: str, line_sec: str
+) -> tuple[bool, str]:
     area_signal_guidance_ok = bool(area_sec)
     area_signal_guidance_detail = clean_block(area_sec) if area_sec else "missing"
     if area_sec:
         enum_ok, enum_detail = check_signal_guidance_enumeration(area_sec)
-        add_check(checks, "area_signal_guidance_enumerated", enum_ok, enum_detail, "signal_guidance")
+        add_check(
+            checks,
+            "area_signal_guidance_enumerated",
+            enum_ok,
+            enum_detail,
+            "signal_guidance",
+        )
         verb_ok, verb_detail = check_signal_directive_verbs(area_sec)
-        add_check(checks, "area_signal_directive_verbs", verb_ok, verb_detail, "signal_guidance")
+        add_check(
+            checks,
+            "area_signal_directive_verbs",
+            verb_ok,
+            verb_detail,
+            "signal_guidance",
+        )
         scope_ok, scope_detail = check_signal_scope_addresses(area_sec)
-        add_check(checks, "area_signal_scope_addresses", scope_ok, scope_detail, "signal_guidance")
+        add_check(
+            checks,
+            "area_signal_scope_addresses",
+            scope_ok,
+            scope_detail,
+            "signal_guidance",
+        )
         dup_ok, dup_detail = check_signal_guidance_duplication(area_sec)
-        add_check(checks, "area_signal_guidance_no_duplication", dup_ok, dup_detail, "signal_guidance")
+        add_check(
+            checks,
+            "area_signal_guidance_no_duplication",
+            dup_ok,
+            dup_detail,
+            "signal_guidance",
+        )
     else:
-        add_check(checks, "area_signal_guidance_enumerated", False, "missing area signal section", "signal_guidance")
-        add_check(checks, "area_signal_directive_verbs", False, "missing area signal section", "signal_guidance")
-        add_check(checks, "area_signal_scope_addresses", False, "missing area signal section", "signal_guidance")
+        add_check(
+            checks,
+            "area_signal_guidance_enumerated",
+            False,
+            "missing area signal section",
+            "signal_guidance",
+        )
+        add_check(
+            checks,
+            "area_signal_directive_verbs",
+            False,
+            "missing area signal section",
+            "signal_guidance",
+        )
+        add_check(
+            checks,
+            "area_signal_scope_addresses",
+            False,
+            "missing area signal section",
+            "signal_guidance",
+        )
 
     add_check(
         checks,
@@ -248,29 +326,41 @@ def collect_infrastructure_checks(
     daily_compass_module: object,
     area_signal_guidance_detail: str,
 ) -> str:
-    add_check(checks, "boundary_exists", boundary.exists(), str(boundary), "infrastructure")
+    add_check(
+        checks, "boundary_exists", boundary.exists(), str(boundary), "infrastructure"
+    )
     if boundary.exists():
         try:
             boundary_source = boundary.read_text(encoding="utf-8", errors="replace")
         except OSError:
             boundary_source = ""
-        load_env_file_ok = bool(re.search(r"\bload_env_file\s*\(\s*\)", boundary_source))
+        load_env_file_ok = bool(
+            re.search(r"\bload_env_file\s*\(\s*\)", boundary_source)
+        )
         add_check(
             checks,
             "boundary_loads_env_file",
             load_env_file_ok,
-            "calls load_env_file() from shared helpers" if load_env_file_ok else "missing load_env_file() call",
+            "calls load_env_file() from shared helpers"
+            if load_env_file_ok
+            else "missing load_env_file() call",
             "infrastructure",
         )
         imports_shared = bool(
-            re.search(r"(^|\n)\s*from\s+daily_compass_shared\s+import\s+", boundary_source)
-            or re.search(r"(^|\n)\s*import\s+daily_compass_shared(\s|$)", boundary_source)
+            re.search(
+                r"(^|\n)\s*from\s+daily_compass_shared\s+import\s+", boundary_source
+            )
+            or re.search(
+                r"(^|\n)\s*import\s+daily_compass_shared(\s|$)", boundary_source
+            )
         )
         add_check(
             checks,
             "boundary_imports_daily_compass_shared",
             imports_shared,
-            "imports daily_compass_shared" if imports_shared else "missing import daily_compass_shared",
+            "imports daily_compass_shared"
+            if imports_shared
+            else "missing import daily_compass_shared",
             "infrastructure",
         )
 
@@ -282,11 +372,17 @@ def collect_infrastructure_checks(
     except BoundaryError as exc:
         reason = str(exc)
         ran = reason == "boundary_schema_invalid"
-        add_check(checks, "boundary_exec", ran, "exit=0" if ran else reason, "infrastructure")
-        add_check(checks, "boundary_area_context_validated", False, reason, "infrastructure")
+        add_check(
+            checks, "boundary_exec", ran, "exit=0" if ran else reason, "infrastructure"
+        )
+        add_check(
+            checks, "boundary_area_context_validated", False, reason, "infrastructure"
+        )
         return area_signal_guidance_detail
     add_check(checks, "boundary_exec", True, "exit=0", "infrastructure")
-    add_check(checks, "boundary_status_valid", True, payload["status"], "infrastructure")
+    add_check(
+        checks, "boundary_status_valid", True, payload["status"], "infrastructure"
+    )
 
     projected_area = {
         "name": name_val,
@@ -298,7 +394,9 @@ def collect_infrastructure_checks(
     area_ctx_ok = is_valid_area_context(projected_area, area_key)
     line_ctx_ok = all(is_valid_line_context(x) for x in projected_area["lines"])
     area_signal_empty = projected_area.get("signal", "") == ""
-    line_signals_empty = all(str(x.get("signal", "")) == "" for x in projected_area["lines"])
+    line_signals_empty = all(
+        str(x.get("signal", "")) == "" for x in projected_area["lines"]
+    )
     add_check(
         checks,
         "boundary_area_context_validated",
@@ -344,11 +442,15 @@ def collect_area_test_checks(area_key: str) -> list[CheckResult]:
     checks: list[CheckResult] = []
 
     preflight_ok, preflight_detail = run_runtime_preflight_tests()
-    add_check(checks, "daily_compass_unit_tests", preflight_ok, preflight_detail, "preflight")
+    add_check(
+        checks, "daily_compass_unit_tests", preflight_ok, preflight_detail, "preflight"
+    )
     if not preflight_ok:
         return checks
 
-    skill_dir, name_val, dims, _skill_name = collect_skill_checks(area_key, area_file, checks)
+    skill_dir, name_val, dims, _skill_name = collect_skill_checks(
+        area_key, area_file, checks
+    )
     if not skill_dir:
         return checks
 
@@ -358,8 +460,12 @@ def collect_area_test_checks(area_key: str) -> list[CheckResult]:
     if skill_md.exists():
         skill_text = skill_md.read_text(encoding="utf-8", errors="replace")
     area_sec = extract_section(skill_text, "Area signal")
-    line_sec = extract_section(skill_text, "Line signal") or extract_section(skill_text, "Line signal (optional)")
-    area_signal_guidance_ok, area_signal_guidance_detail = collect_signal_guidance_checks(checks, area_sec, line_sec)
+    line_sec = extract_section(skill_text, "Line signal") or extract_section(
+        skill_text, "Line signal (optional)"
+    )
+    area_signal_guidance_ok, area_signal_guidance_detail = (
+        collect_signal_guidance_checks(checks, area_sec, line_sec)
+    )
 
     boundary = skill_dir / "scripts" / f"daily-{area_key}-status.py"
     area_signal_guidance_detail = collect_infrastructure_checks(
@@ -373,29 +479,39 @@ def collect_area_test_checks(area_key: str) -> list[CheckResult]:
         area_signal_guidance_detail,
     )
     add_check(
-        checks, "area_signal_guidance_section", area_signal_guidance_ok, area_signal_guidance_detail, "signal_guidance"
+        checks,
+        "area_signal_guidance_section",
+        area_signal_guidance_ok,
+        area_signal_guidance_detail,
+        "signal_guidance",
     )
 
     return checks
 
 
 def render_area_test_checks(checks: list[CheckResult]) -> None:
-    def print_group(title: str, group_name: str, render_multiline: bool = False) -> None:
+    def print_group(
+        title: str, group_name: str, render_multiline: bool = False
+    ) -> None:
         rows = [check for check in checks if check.group == group_name]
         if not rows:
             return
         print(title)
-        print("")
+        print()
         for check in rows:
-            if render_multiline and isinstance(check.detail, str) and "\n" in check.detail:
+            if (
+                render_multiline
+                and isinstance(check.detail, str)
+                and "\n" in check.detail
+            ):
                 print(f"{checkmark(check.ok)} {check.name}:")
-                print("")
+                print()
                 for line in check.detail.splitlines():
                     print(line)
-                print("")
+                print()
             else:
                 print(f"{checkmark(check.ok)} {check.name}: {check.detail}")
-        print("")
+        print()
 
     print_group("PREFLIGHT:", "preflight")
     print_group("SKILL:", "skill")
@@ -404,7 +520,9 @@ def render_area_test_checks(checks: list[CheckResult]) -> None:
 
 
 def run() -> int:
-    parser = argparse.ArgumentParser(description="Test area compatibility with daily-compass")
+    parser = argparse.ArgumentParser(
+        description="Test area compatibility with daily-compass"
+    )
     parser.add_argument("area", help="Area key, e.g. weather")
     args = parser.parse_args()
 

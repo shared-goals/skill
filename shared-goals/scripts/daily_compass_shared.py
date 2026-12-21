@@ -7,11 +7,12 @@ import json
 import os
 import re
 import subprocess
-import yaml
-from datetime import datetime, timezone
-from pathlib import Path
 from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Protocol, TypedDict
+
+import yaml
 
 VALID_DIMENSIONS = {"faith", "will", "feeling", "mind"}
 
@@ -169,7 +170,9 @@ def resolve_shared_goals_logs_dir() -> Path:
 
 def resolve_area_log_path(area_key: str, run_id: str | None = None) -> Path:
     """Return per-area log path in shared-goals logs directory."""
-    safe_area = re.sub(r"[^A-Za-z0-9_.-]+", "-", str(area_key or "area").strip()) or "area"
+    safe_area = (
+        re.sub(r"[^A-Za-z0-9_.-]+", "-", str(area_key or "area").strip()) or "area"
+    )
     run = str(run_id or os.environ.get("DAILY_COMPASS_RUN_ID", "")).strip()
     if not run:
         run = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -178,7 +181,9 @@ def resolve_area_log_path(area_key: str, run_id: str | None = None) -> Path:
     return resolve_shared_goals_logs_dir() / f"{run}.{safe_area}.log"
 
 
-def append_area_log_line(area_key: str, message: str, level: str = "INFO", run_id: str | None = None) -> Path:
+def append_area_log_line(
+    area_key: str, message: str, level: str = "INFO", run_id: str | None = None
+) -> Path:
     """Append one timestamped line to a per-area log file and return its path."""
     path = resolve_area_log_path(area_key, run_id=run_id)
     stamp = datetime.now().isoformat(timespec="seconds")
@@ -190,17 +195,21 @@ def append_area_log_line(area_key: str, message: str, level: str = "INFO", run_i
 
 def now_iso_utc() -> str:
     """Return current UTC timestamp in ISO-8601 format."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class LoggerLike(Protocol):
     def log(self, msg: str) -> None: ...
 
 
-def save_json_snapshot(path: Path, payload: dict[str, Any], logger: LoggerLike | None = None) -> None:
+def save_json_snapshot(
+    path: Path, payload: dict[str, Any], logger: LoggerLike | None = None
+) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        path.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
     except OSError as exc:
         if logger is not None:
             logger.log(f"Snapshot write failed: {exc}")
@@ -293,8 +302,8 @@ def hunger_days(last_fed_at: Any) -> str:
     except ValueError:
         return "never"
     if ts.tzinfo is None:
-        ts = ts.replace(tzinfo=timezone.utc)
-    return str(max(0, (datetime.now(timezone.utc) - ts).days))
+        ts = ts.replace(tzinfo=UTC)
+    return str(max(0, (datetime.now(UTC) - ts).days))
 
 
 def split_steps(text: str) -> list[str]:
@@ -362,7 +371,11 @@ def render_shared_goals_section(
                 continue
             goal_tag = str(goal.get("goal_tag", "")).strip()
             goal_title = str(goal.get("goal_title", "")).strip()
-            headline_parts = [goal_title, goal_tag, f"hunger:{hunger_days(block.get('last_fed_at'))}d"]
+            headline_parts = [
+                goal_title,
+                goal_tag,
+                f"hunger:{hunger_days(block.get('last_fed_at'))}d",
+            ]
             headline = " ".join(part for part in headline_parts if part).strip()
             if headline:
                 lines.append(f"- **{headline}**")
@@ -379,7 +392,9 @@ def render_shared_goals_section(
     return "\n".join(lines) + "\n"
 
 
-def make_line_context(title: str, url: str = "", body: str = "", signal: str = "") -> dict[str, str]:
+def make_line_context(
+    title: str, url: str = "", body: str = "", signal: str = ""
+) -> dict[str, str]:
     """Create a strict LineContext dict."""
     return {
         "title": str(title),
@@ -466,13 +481,13 @@ def parse_json_object(text: str) -> dict[str, Any] | None:
 
 
 def extract_section(skill_text: str, heading: str) -> str:
-    pat = re.compile(rf"^##\s+{re.escape(heading)}\s*$", re.M)
+    pat = re.compile(rf"^##\s+{re.escape(heading)}\s*$", re.MULTILINE)
     m = pat.search(skill_text)
     if not m:
         return ""
     start = m.end()
     tail = skill_text[start:]
-    next_h = re.search(r"^##\s+", tail, re.M)
+    next_h = re.search(r"^##\s+", tail, re.MULTILINE)
     return (tail[: next_h.start()] if next_h else tail).strip()
 
 
@@ -494,7 +509,9 @@ def strip_wrapping_fences(text: str) -> str:
     return body
 
 
-def validate_json_response_strict(text: str, expected_key: str = "") -> tuple[AreaContext | None, str]:
+def validate_json_response_strict(
+    text: str, expected_key: str = ""
+) -> tuple[AreaContext | None, str]:
     """Validate JSON output with strict no-wrapper policy.
 
     Returns (payload, reason) where reason is one of:
@@ -540,7 +557,9 @@ def is_valid_line_context(line: dict[str, Any]) -> bool:
     title = str(line.get("title", "")).strip()
     if not title:
         return False
-    return all(isinstance(line.get(key), str) for key in ("title", "url", "body", "signal"))
+    return all(
+        isinstance(line.get(key), str) for key in ("title", "url", "body", "signal")
+    )
 
 
 def is_valid_area_context(payload: dict[str, Any], expected_key: str = "") -> bool:

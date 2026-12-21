@@ -12,14 +12,13 @@ import os
 import sys
 from pathlib import Path
 
+from daily_compass_shared import load_env_file
 from shared_goals_platform import (
     create_contract,
     fetch_platform_shared_goals,
     sync_compass_tasks,
     update_compass_markdown,
 )
-
-from daily_compass_shared import load_env_file
 
 try:
     from rich.console import Console
@@ -96,7 +95,9 @@ class RichUI:
             return default
         return raw in {"y", "yes"}
 
-    def optional_minutes(self, goal_title: str, *, default: int | None = None) -> int | None:
+    def optional_minutes(
+        self, goal_title: str, *, default: int | None = None
+    ) -> int | None:
         """Ask for minutes. A blank answer means `default` (None => skip).
 
         Callers pick the blank semantics: the report flow passes None (skip),
@@ -105,7 +106,9 @@ class RichUI:
         hint = "(blank to skip)" if default is None else f"(blank = {default})"
         if IntPrompt is not None:
             assert self.console is not None
-            raw = Prompt.ask(f"Minutes for '{goal_title}' {hint}", default="", console=self.console)
+            raw = Prompt.ask(
+                f"Minutes for '{goal_title}' {hint}", default="", console=self.console
+            )
             raw = raw.strip()
             if not raw:
                 return default
@@ -113,7 +116,9 @@ class RichUI:
                 value = int(raw)
             except ValueError:
                 if self.console:
-                    self.console.print("[yellow]Please enter a whole number or leave blank.[/yellow]")
+                    self.console.print(
+                        "[yellow]Please enter a whole number or leave blank.[/yellow]"
+                    )
                 return default
             return max(0, value)
 
@@ -135,7 +140,9 @@ class RichUI:
         if Prompt is not None:
             assert self.console is not None
             raw = Prompt.ask(
-                f"Happy moment for '{goal_title}' (blank if none)", default="", console=self.console
+                f"Happy moment for '{goal_title}' (blank if none)",
+                default="",
+                console=self.console,
             ).strip()
             return raw or None
         raw = input(f"Happy moment for '{goal_title}' (blank if none): ").strip()
@@ -169,7 +176,9 @@ class RichUI:
         if self.yes_no("Edit done value?", default=False):
             if Prompt is not None:
                 assert self.console is not None
-                raw = Prompt.ask("New done value", default=done, console=self.console).strip()
+                raw = Prompt.ask(
+                    "New done value", default=done, console=self.console
+                ).strip()
             else:
                 raw = input("New done value: ").strip()
             if raw:
@@ -178,7 +187,9 @@ class RichUI:
         if self.yes_no("Edit next step value?", default=False):
             if Prompt is not None:
                 assert self.console is not None
-                raw = Prompt.ask("New next step value", default=next_step or "", console=self.console).strip()
+                raw = Prompt.ask(
+                    "New next step value", default=next_step or "", console=self.console
+                ).strip()
             else:
                 raw = input("New next step value: ").strip()
             next_step = raw or None
@@ -192,7 +203,11 @@ class RichUI:
             print(message)
 
     def show_completed(
-        self, goal_title: str, goal_tag: str, completed: list[str], incomplete: list[str]
+        self,
+        goal_title: str,
+        goal_tag: str,
+        completed: list[str],
+        incomplete: list[str],
     ) -> None:
         if self.console and Table is not None:
             table = Table(title=f"Completed Tasks: {goal_title} {goal_tag}")
@@ -222,7 +237,9 @@ Options of join: --dimension, --cadence, --time; a missing value is asked for.""
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(prog="sg", description="Interactive Shared Goals Compass updater")
+    parser = argparse.ArgumentParser(
+        prog="sg", description="Interactive Shared Goals Compass updater"
+    )
     parser.add_argument(
         "--compass-path",
         default=None,
@@ -275,7 +292,9 @@ def parse_args() -> argparse.Namespace:
     return args
 
 
-def _collect_join_value(ui: "RichUI", field: str, raw: str | None, allowed: list[str]) -> str | None:
+def _collect_join_value(
+    ui: RichUI, field: str, raw: str | None, allowed: list[str]
+) -> str | None:
     """Resolve one join value: validate it, ask for it on a terminal, or fail.
 
     Returns None (after printing the allowed values) when the value is missing
@@ -292,7 +311,7 @@ def _collect_join_value(ui: "RichUI", field: str, raw: str | None, allowed: list
     return None
 
 
-def _run_join(args: argparse.Namespace, ui: "RichUI") -> bool:
+def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
     """Join the goal named after `join`; True on success.
 
     Every value is settled before the request is sent: on a terminal a missing
@@ -312,10 +331,15 @@ def _run_join(args: argparse.Namespace, ui: "RichUI") -> bool:
         try:
             time_minutes = max(0, int(raw_time))
         except ValueError:
-            print("--time must be an integer number of minutes (or omitted).", file=sys.stderr)
+            print(
+                "--time must be an integer number of minutes (or omitted).",
+                file=sys.stderr,
+            )
             return False
     try:
-        create_contract(goal_id, dimension=dimension, cadence=cadence, time_minutes=time_minutes)
+        create_contract(
+            goal_id, dimension=dimension, cadence=cadence, time_minutes=time_minutes
+        )
     except RuntimeError as exc:
         print(f"Join failed: {exc}", file=sys.stderr)
         return False
@@ -354,7 +378,10 @@ def main() -> int:
 
     payload = fetch_platform_shared_goals()
     if payload is None:
-        print("Shared Goals platform unavailable; Compass.md left unchanged.", file=sys.stderr)
+        print(
+            "Shared Goals platform unavailable; Compass.md left unchanged.",
+            file=sys.stderr,
+        )
         return 1
 
     # The commit flow reads what the person wrote in Compass.md (a ticked

@@ -46,9 +46,15 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         description="Register, clear or list public texts on the Shared Goals platform."
     )
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--repo", metavar="URL", help="register this repo as your public text")
-    mode.add_argument("--clear", action="store_true", help="unregister the public text (set null)")
-    mode.add_argument("--list", action="store_true", help="print the platform's public texts")
+    mode.add_argument(
+        "--repo", metavar="URL", help="register this repo as your public text"
+    )
+    mode.add_argument(
+        "--clear", action="store_true", help="unregister the public text (set null)"
+    )
+    mode.add_argument(
+        "--list", action="store_true", help="print the platform's public texts"
+    )
     parser.add_argument(
         "--env-file",
         default=".env",
@@ -71,7 +77,9 @@ def load_env_into(env_file: str | os.PathLike[str]) -> list[str]:
         for key, value in load_env_file(path).items():
             os.environ.setdefault(key, value)
 
-    return [env for env in (BASE_URL_ENV, KEY_ID_ENV) if not os.environ.get(env, "").strip()]
+    return [
+        env for env in (BASE_URL_ENV, KEY_ID_ENV) if not os.environ.get(env, "").strip()
+    ]
 
 
 def validate_repo_url(url: str) -> str | None:
@@ -95,7 +103,9 @@ def _field(value) -> str:
 def _profile_line(profile) -> str:
     """Render `username — display_name — repo` from a profile/texts entry."""
     profile = profile if isinstance(profile, dict) else {}
-    return ENTRY_SEPARATOR.join(_field(profile.get(key)) for key in ("username", "display_name", "public_repo"))
+    return ENTRY_SEPARATOR.join(
+        _field(profile.get(key)) for key in ("username", "display_name", "public_repo")
+    )
 
 
 def _report_api_error(exc: Exception) -> int:

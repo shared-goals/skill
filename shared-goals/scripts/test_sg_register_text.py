@@ -33,7 +33,9 @@ if str(SCRIPTS_DIR) not in sys.path:
 import shared_goals_platform as platform
 from env_file import load_env_file
 
-SPEC = importlib.util.spec_from_file_location("sg_register_text", SCRIPTS_DIR / "sg_register_text.py")
+SPEC = importlib.util.spec_from_file_location(
+    "sg_register_text", SCRIPTS_DIR / "sg_register_text.py"
+)
 assert SPEC is not None and SPEC.loader is not None
 sg_register_text = importlib.util.module_from_spec(SPEC)
 sys.modules[SPEC.name] = sg_register_text
@@ -41,7 +43,12 @@ SPEC.loader.exec_module(sg_register_text)
 
 BASE_URL = "https://platform.test"
 KEY_ID = "key-secret-value-9f31"
-PROFILE = {"id": 7, "username": "author", "display_name": "The Author", "public_repo": None}
+PROFILE = {
+    "id": 7,
+    "username": "author",
+    "display_name": "The Author",
+    "public_repo": None,
+}
 
 
 class Recorder:
@@ -136,9 +143,15 @@ class TestProfileClient:
 
         assert platform.get_profile() is None
 
-    def test_get_profile_is_none_when_host_is_unreachable(self, configured, monkeypatch):
+    def test_get_profile_is_none_when_host_is_unreachable(
+        self, configured, monkeypatch
+    ):
         # Reads stay fail-soft: a dead platform reads as None, it never raises.
-        monkeypatch.setattr(platform, "urlopen", lambda *a, **k: (_ for _ in ()).throw(URLError("refused")))
+        monkeypatch.setattr(
+            platform,
+            "urlopen",
+            lambda *a, **k: (_ for _ in ()).throw(URLError("refused")),
+        )
 
         assert platform.get_profile() is None
         assert platform.list_public_texts() is None
@@ -155,7 +168,9 @@ class TestProfileClient:
         assert request.full_url == f"{BASE_URL}/api/v1/me"
         assert request.get_header("X-agent-key-id") == KEY_ID
         assert request.get_header("Content-type") == "application/json"
-        assert json.loads(request.data.decode("utf-8")) == {"public_repo": "https://git.test/author/text"}
+        assert json.loads(request.data.decode("utf-8")) == {
+            "public_repo": "https://git.test/author/text"
+        }
 
     def test_set_public_repo_none_clears_the_field(self, configured, monkeypatch):
         recorder = Recorder({**PROFILE, "public_repo": None})
@@ -188,7 +203,15 @@ class TestProfileClient:
         assert platform.set_public_repo("https://git.test/author/text") is None
 
     def test_list_public_texts_gets_texts_endpoint(self, configured, monkeypatch):
-        payload = {"texts": [{"username": "a", "display_name": "A", "public_repo": "https://git.test/a/text"}]}
+        payload = {
+            "texts": [
+                {
+                    "username": "a",
+                    "display_name": "A",
+                    "public_repo": "https://git.test/a/text",
+                }
+            ]
+        }
         recorder = Recorder(payload)
         monkeypatch.setattr(platform, "urlopen", recorder)
 
@@ -216,24 +239,56 @@ def _no_network(*_args, **_kwargs):
 
 class TestRegisterCli:
     def test_register_shows_previous_then_updated_repo(self, monkeypatch):
-        recorder = Recorder(PROFILE, {**PROFILE, "public_repo": "https://git.test/author/text"})
-        code, out, _ = _run(monkeypatch, ["--repo", "https://git.test/author/text", "--base-url", BASE_URL, "--key-id", KEY_ID], recorder)
+        recorder = Recorder(
+            PROFILE, {**PROFILE, "public_repo": "https://git.test/author/text"}
+        )
+        code, out, _ = _run(
+            monkeypatch,
+            [
+                "--repo",
+                "https://git.test/author/text",
+                "--base-url",
+                BASE_URL,
+                "--key-id",
+                KEY_ID,
+            ],
+            recorder,
+        )
 
         assert code == 0
         current, updated = out.splitlines()[-2:]
         assert "none" in current.lower()
         assert "https://git.test/author/text" in updated
         assert "author" in updated and "The Author" in updated
-        assert [c.full_url for c in recorder.calls] == [f"{BASE_URL}/api/v1/me", f"{BASE_URL}/api/v1/me"]
+        assert [c.full_url for c in recorder.calls] == [
+            f"{BASE_URL}/api/v1/me",
+            f"{BASE_URL}/api/v1/me",
+        ]
         assert [c.get_method() for c in recorder.calls] == ["GET", "PATCH"]
 
     def test_clear_sends_null_payload(self, monkeypatch):
         # The reply deliberately carries a username with spaces and an empty
         # display_name: the reply must be read from the JSON fields, never by
         # splitting the printed line back apart.
-        recorder = Recorder({**PROFILE, "public_repo": "https://git.test/author/text", "username": "ann smith", "display_name": ""},
-                           {**PROFILE, "public_repo": None, "username": "ann smith", "display_name": ""})
-        code, out, _ = _run(monkeypatch, ["--clear", "--base-url", BASE_URL, "--key-id", KEY_ID], recorder)
+        recorder = Recorder(
+            {
+                **PROFILE,
+                "public_repo": "https://git.test/author/text",
+                "username": "ann smith",
+                "display_name": "",
+            },
+            {
+                **PROFILE,
+                "public_repo": None,
+                "username": "ann smith",
+                "display_name": "",
+            },
+        )
+        code, out, _ = _run(
+            monkeypatch,
+            ["--clear", "--base-url", BASE_URL, "--key-id", KEY_ID],
+            recorder,
+        )
 
         assert code == 0
         (get_req, patch_req) = recorder.calls
@@ -245,8 +300,21 @@ class TestRegisterCli:
         assert updated == "Updated: ann smith — none — none"
 
     def test_key_value_never_printed(self, monkeypatch):
-        recorder = Recorder(PROFILE, {**PROFILE, "public_repo": "https://git.test/author/text"})
-        code, out, _ = _run(monkeypatch, ["--repo", "https://git.test/author/text", "--base-url", BASE_URL, "--key-id", KEY_ID], recorder)
+        recorder = Recorder(
+            PROFILE, {**PROFILE, "public_repo": "https://git.test/author/text"}
+        )
+        code, out, _ = _run(
+            monkeypatch,
+            [
+                "--repo",
+                "https://git.test/author/text",
+                "--base-url",
+                BASE_URL,
+                "--key-id",
+                KEY_ID,
+            ],
+            recorder,
+        )
 
         assert code == 0
         assert KEY_ID not in out
@@ -259,11 +327,23 @@ class TestListCli:
     def test_list_prints_one_line_per_text(self, monkeypatch):
         payload = {
             "texts": [
-                {"username": "anna", "display_name": "Anna T.", "public_repo": "https://git.test/anna/text"},
-                {"username": "boris", "display_name": "Boris V.", "public_repo": "https://git.test/boris/book"},
+                {
+                    "username": "anna",
+                    "display_name": "Anna T.",
+                    "public_repo": "https://git.test/anna/text",
+                },
+                {
+                    "username": "boris",
+                    "display_name": "Boris V.",
+                    "public_repo": "https://git.test/boris/book",
+                },
             ]
         }
-        code, out, recorder = _run(monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], Recorder(payload))
+        code, out, recorder = _run(
+            monkeypatch,
+            ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID],
+            Recorder(payload),
+        )
 
         assert code == 0
         lines = out.splitlines()
@@ -273,15 +353,32 @@ class TestListCli:
         assert request.full_url == f"{BASE_URL}/api/v1/texts"
 
     def test_list_with_no_texts_is_not_an_error(self, monkeypatch):
-        code, out, _ = _run(monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], Recorder({"texts": []}))
+        code, out, _ = _run(
+            monkeypatch,
+            ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID],
+            Recorder({"texts": []}),
+        )
 
         assert code == 0
         assert out.strip()
 
     def test_list_ignores_non_dict_entries(self, monkeypatch):
         # A malformed entry must not print a line of `none — none — none` noise.
-        payload = {"texts": ["junk", {"username": "anna", "display_name": "Anna", "public_repo": "https://git.test/a/t"}]}
-        code, out, _ = _run(monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], Recorder(payload))
+        payload = {
+            "texts": [
+                "junk",
+                {
+                    "username": "anna",
+                    "display_name": "Anna",
+                    "public_repo": "https://git.test/a/t",
+                },
+            ]
+        }
+        code, out, _ = _run(
+            monkeypatch,
+            ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID],
+            Recorder(payload),
+        )
 
         assert code == 0
         assert out.splitlines() == ["anna — Anna — https://git.test/a/t"]
@@ -291,9 +388,15 @@ class TestListCli:
 
 
 class TestCliValidation:
-    @pytest.mark.parametrize("bad", ["ftp://git.test/x", "not-a-url", "https://", "https:// git.test/x"])
+    @pytest.mark.parametrize(
+        "bad", ["ftp://git.test/x", "not-a-url", "https://", "https:// git.test/x"]
+    )
     def test_bad_repo_url_exits_2_without_http(self, monkeypatch, bad):
-        code, out, recorder = _run(monkeypatch, ["--repo", bad, "--base-url", BASE_URL, "--key-id", KEY_ID], Recorder(PROFILE))
+        code, out, recorder = _run(
+            monkeypatch,
+            ["--repo", bad, "--base-url", BASE_URL, "--key-id", KEY_ID],
+            Recorder(PROFILE),
+        )
 
         assert code == 2
         assert recorder.calls == []
@@ -301,7 +404,11 @@ class TestCliValidation:
 
     def test_overlong_repo_url_exits_2_without_http(self, monkeypatch):
         long_url = "https://git.test/" + "x" * 512
-        code, out, recorder = _run(monkeypatch, ["--repo", long_url, "--base-url", BASE_URL, "--key-id", KEY_ID], Recorder(PROFILE))
+        code, out, recorder = _run(
+            monkeypatch,
+            ["--repo", long_url, "--base-url", BASE_URL, "--key-id", KEY_ID],
+            Recorder(PROFILE),
+        )
 
         assert code == 2
         assert recorder.calls == []
@@ -309,8 +416,14 @@ class TestCliValidation:
     def test_unreachable_platform_says_so_rather_than_no_texts(self, monkeypatch):
         # "No public texts registered" must mean the listing is genuinely empty.
         # A dead host says "unavailable" — the two states cannot read the same.
-        recorder = Recorder(URLError("connection refused"), URLError("connection refused"))
-        code, out, _ = _run(monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], recorder)
+        recorder = Recorder(
+            URLError("connection refused"), URLError("connection refused")
+        )
+        code, out, _ = _run(
+            monkeypatch,
+            ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID],
+            recorder,
+        )
 
         assert code == 1
         assert "unavailable" in out.lower()
@@ -319,8 +432,25 @@ class TestCliValidation:
     def test_unreachable_current_profile_writes_nothing(self, monkeypatch):
         # The "what do you have now?" read must not swallow a rejection: on a
         # dead credential the write would still run and report a half-truth.
-        recorder = Recorder(_http_error(Request(BASE_URL + "/api/v1/me"), 401, {"detail": {"code": "invalid_agent_key"}}))
-        code, out, _ = _run(monkeypatch, ["--repo", "https://git.test/author/text", "--base-url", BASE_URL, "--key-id", KEY_ID], recorder)
+        recorder = Recorder(
+            _http_error(
+                Request(BASE_URL + "/api/v1/me"),
+                401,
+                {"detail": {"code": "invalid_agent_key"}},
+            )
+        )
+        code, out, _ = _run(
+            monkeypatch,
+            [
+                "--repo",
+                "https://git.test/author/text",
+                "--base-url",
+                BASE_URL,
+                "--key-id",
+                KEY_ID,
+            ],
+            recorder,
+        )
 
         assert code == 1
         assert "agent key rejected" in out
@@ -328,18 +458,27 @@ class TestCliValidation:
         assert [c.get_method() for c in recorder.calls] == ["GET"]
 
     def test_no_mode_exits_2(self, monkeypatch):
-        code, _out, recorder = _run(monkeypatch, ["--base-url", BASE_URL, "--key-id", KEY_ID], Recorder(PROFILE))
+        code, _out, recorder = _run(
+            monkeypatch, ["--base-url", BASE_URL, "--key-id", KEY_ID], Recorder(PROFILE)
+        )
 
         assert code == 2
         assert recorder.calls == []
 
-    @pytest.mark.parametrize("argv", [
-        ["--repo", "https://git.test/a", "--clear"],
-        ["--repo", "https://git.test/a", "--list"],
-        ["--clear", "--list"],
-    ])
+    @pytest.mark.parametrize(
+        "argv",
+        [
+            ["--repo", "https://git.test/a", "--clear"],
+            ["--repo", "https://git.test/a", "--list"],
+            ["--clear", "--list"],
+        ],
+    )
     def test_more_than_one_mode_exits_2(self, monkeypatch, argv):
-        code, _out, recorder = _run(monkeypatch, argv + ["--base-url", BASE_URL, "--key-id", KEY_ID], Recorder(PROFILE))
+        code, _out, recorder = _run(
+            monkeypatch,
+            argv + ["--base-url", BASE_URL, "--key-id", KEY_ID],
+            Recorder(PROFILE),
+        )
 
         assert code == 2
         assert recorder.calls == []
@@ -360,7 +499,7 @@ class TestCliValidation:
         env = tmp_path / ".env"
         env.write_text(
             "SHARED_GOALS_API_BASE_URL=https://from-env-file.test\n"
-            f'SHARED_GOALS_AGENT_KEY_ID="key-from-file"\n'
+            'SHARED_GOALS_AGENT_KEY_ID="key-from-file"\n'
             "OTHER_KEY=keep\n",
             encoding="utf-8",
         )
@@ -389,7 +528,9 @@ class TestCliValidation:
         monkeypatch.delenv("SHARED_GOALS_API_BASE_URL", raising=False)
         monkeypatch.delenv("SHARED_GOALS_AGENT_KEY_ID", raising=False)
 
-        code, _out, recorder = _run(monkeypatch, ["--list", "--env-file", str(env)], Recorder({"texts": []}))
+        code, _out, recorder = _run(
+            monkeypatch, ["--list", "--env-file", str(env)], Recorder({"texts": []})
+        )
 
         assert code == 0
         (request,) = recorder.calls
@@ -398,11 +539,16 @@ class TestCliValidation:
 
     def test_existing_env_beats_the_env_file(self, monkeypatch, tmp_path):
         env = tmp_path / ".env"
-        env.write_text(f"SHARED_GOALS_API_BASE_URL=https://from-env-file.test\nSHARED_GOALS_AGENT_KEY_ID={KEY_ID}\n", encoding="utf-8")
+        env.write_text(
+            f"SHARED_GOALS_API_BASE_URL=https://from-env-file.test\nSHARED_GOALS_AGENT_KEY_ID={KEY_ID}\n",
+            encoding="utf-8",
+        )
         monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", BASE_URL)
         monkeypatch.delenv("SHARED_GOALS_AGENT_KEY_ID", raising=False)
 
-        code, _out, recorder = _run(monkeypatch, ["--list", "--env-file", str(env)], Recorder({"texts": []}))
+        code, _out, recorder = _run(
+            monkeypatch, ["--list", "--env-file", str(env)], Recorder({"texts": []})
+        )
 
         assert code == 0
         (request,) = recorder.calls
@@ -412,7 +558,9 @@ class TestCliValidation:
         def refuse(request, timeout=None):
             raise _http_error(request, 401, {"detail": {"code": "invalid_agent_key"}})
 
-        code, out, _ = _run(monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], refuse)
+        code, out, _ = _run(
+            monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], refuse
+        )
 
         assert code == 1
         assert "agent key rejected" in out
@@ -420,11 +568,20 @@ class TestCliValidation:
 
     def test_422_prints_instance_detail(self, monkeypatch):
         def refuse(request, timeout=None):
-            raise _http_error(request, 422, {"detail": "public_repo must be an http(s) URL"})
+            raise _http_error(
+                request, 422, {"detail": "public_repo must be an http(s) URL"}
+            )
 
         code, out, _ = _run(
             monkeypatch,
-            ["--repo", "https://git.test/author/text", "--base-url", BASE_URL, "--key-id", KEY_ID],
+            [
+                "--repo",
+                "https://git.test/author/text",
+                "--base-url",
+                BASE_URL,
+                "--key-id",
+                KEY_ID,
+            ],
             refuse,
         )
 
@@ -436,7 +593,9 @@ class TestCliValidation:
         def refuse(request, timeout=None):
             raise _http_error(request, 500, {"detail": "boom"})
 
-        code, out, _ = _run(monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], refuse)
+        code, out, _ = _run(
+            monkeypatch, ["--list", "--base-url", BASE_URL, "--key-id", KEY_ID], refuse
+        )
 
         assert code == 1
         assert "500" in out
@@ -447,9 +606,14 @@ class TestCliValidation:
 
 
 class TestLoadEnvInto:
-    def test_loads_only_missing_keys_and_reports_what_is_absent(self, monkeypatch, tmp_path):
+    def test_loads_only_missing_keys_and_reports_what_is_absent(
+        self, monkeypatch, tmp_path
+    ):
         env = tmp_path / ".env"
-        env.write_text(f"SHARED_GOALS_API_BASE_URL=https://from-file.test\nSHARED_GOALS_AGENT_KEY_ID={KEY_ID}\n", encoding="utf-8")
+        env.write_text(
+            f"SHARED_GOALS_API_BASE_URL=https://from-file.test\nSHARED_GOALS_AGENT_KEY_ID={KEY_ID}\n",
+            encoding="utf-8",
+        )
         monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", BASE_URL)
         monkeypatch.delenv("SHARED_GOALS_AGENT_KEY_ID", raising=False)
 
@@ -467,7 +631,9 @@ class TestLoadEnvInto:
 
         assert missing == ["SHARED_GOALS_API_BASE_URL", "SHARED_GOALS_AGENT_KEY_ID"]
 
-    def test_reads_the_env_file_from_cwd_by_default(self, monkeypatch, tmp_path, cwd_with_env):
+    def test_reads_the_env_file_from_cwd_by_default(
+        self, monkeypatch, tmp_path, cwd_with_env
+    ):
         monkeypatch.delenv("SHARED_GOALS_API_BASE_URL", raising=False)
         monkeypatch.delenv("SHARED_GOALS_AGENT_KEY_ID", raising=False)
 
@@ -481,7 +647,10 @@ class TestLoadEnvInto:
 @pytest.fixture
 def cwd_with_env(monkeypatch, tmp_path):
     env = tmp_path / ".env"
-    env.write_text("SHARED_GOALS_API_BASE_URL=https://cwd.test\nSHARED_GOALS_AGENT_KEY_ID=key-from-cwd\n", encoding="utf-8")
+    env.write_text(
+        "SHARED_GOALS_API_BASE_URL=https://cwd.test\nSHARED_GOALS_AGENT_KEY_ID=key-from-cwd\n",
+        encoding="utf-8",
+    )
     monkeypatch.chdir(tmp_path)
     return tmp_path
 

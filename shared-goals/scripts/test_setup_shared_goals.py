@@ -35,7 +35,7 @@ _spec.loader.exec_module(setup)
 
 FULL_ENV = (
     "# workplace config\n"
-    "OTHER_KEY=\"keep me\"\n"
+    'OTHER_KEY="keep me"\n'
     "\n"
     "# Shared Goals\n"
     "SHARED_GOALS_API_BASE_URL=https://api.example\n"
@@ -118,7 +118,7 @@ def args_of(env_file, *flags, **kwargs):
         if value == "":
             argv.append(flag)
             continue
-        for item in (value if isinstance(value, list) else [value]):
+        for item in value if isinstance(value, list) else [value]:
             argv += [flag, str(item)]
     return setup.parse_args(argv)
 
@@ -143,7 +143,12 @@ class TestNoNagging:
         # A complete config asks nothing about itself; the alias offer is the
         # one thing a configured install still asks (declined here).
         asker = Asker(["n"])
-        assert setup.run(args_of(env, shell_rc=str(tmp_path / ".zshrc")), ask=asker, isatty=True) == 0
+        assert (
+            setup.run(
+                args_of(env, shell_rc=str(tmp_path / ".zshrc")), ask=asker, isatty=True
+            )
+            == 0
+        )
         assert env.read_bytes() == before
         assert not (tmp_path / ".zshrc").exists()
 
@@ -154,12 +159,16 @@ class TestNoNagging:
         env.write_text(FULL_ENV.replace("~/Vault", str(vault)), encoding="utf-8")
         rc_file = tmp_path / ".zshrc"
         asker = Asker(["y"])
-        assert setup.run(args_of(env, shell_rc=str(rc_file)), ask=asker, isatty=True) == 0
-        assert 'sg() {' in rc_file.read_text(encoding="utf-8")
+        assert (
+            setup.run(args_of(env, shell_rc=str(rc_file)), ask=asker, isatty=True) == 0
+        )
+        assert "sg() {" in rc_file.read_text(encoding="utf-8")
 
     def test_missing_key_is_reported_when_not_a_terminal(self, workplace, capsys):
         env = workplace / ".env"
-        env.write_text("SHARED_GOALS_API_BASE_URL=https://api.example\n", encoding="utf-8")
+        env.write_text(
+            "SHARED_GOALS_API_BASE_URL=https://api.example\n", encoding="utf-8"
+        )
         assert setup.run(args_of(env), isatty=False) == 0
         out = capsys.readouterr().out
         assert "skip" in out
@@ -182,9 +191,13 @@ class TestConsent:
         env = workplace / ".env"
         asker = Asker(["y", "https://api.example", "key-77", str(vault), "n"])
         assert setup.run(args_of(env, no_profile=""), ask=asker, isatty=True) == 0
-        assert asker.asked_keys == ["consent", setup.API_URL_KEY,
-                                   setup.AGENT_KEY_ID_KEY, setup.VAULT_PATH_KEY,
-                                   "alias"]
+        assert asker.asked_keys == [
+            "consent",
+            setup.API_URL_KEY,
+            setup.AGENT_KEY_ID_KEY,
+            setup.VAULT_PATH_KEY,
+            "alias",
+        ]
         values = setup.load_env_file(env)
         assert values[setup.API_URL_KEY] == "https://api.example"
         assert values[setup.AGENT_KEY_ID_KEY] == "key-77"
@@ -195,8 +208,12 @@ class TestConsent:
         env.write_text(f"{setup.API_URL_KEY}=https://api.example\n", encoding="utf-8")
         asker = Asker(["y", "key-77", str(vault), "n"])
         assert setup.run(args_of(env, no_profile=""), ask=asker, isatty=True) == 0
-        assert asker.asked_keys == ["consent", setup.AGENT_KEY_ID_KEY,
-                                   setup.VAULT_PATH_KEY, "alias"]
+        assert asker.asked_keys == [
+            "consent",
+            setup.AGENT_KEY_ID_KEY,
+            setup.VAULT_PATH_KEY,
+            "alias",
+        ]
 
     def test_ctrl_c_at_a_value_leaves_the_env_untouched(self, workplace):
         env = workplace / ".env"
@@ -261,7 +278,9 @@ class TestVaultProfile:
         '|| /usr/local/bin/brew shellenv 2>/dev/null)"; '
     )
 
-    def test_profile_command_bootstraps_uv_locations_and_is_home_relative(self, monkeypatch):
+    def test_profile_command_bootstraps_uv_locations_and_is_home_relative(
+        self, monkeypatch
+    ):
         # The vault's Terminal is a non-interactive shell without the user's
         # PATH: the command must bootstrap the standard uv locations itself.
         monkeypatch.setattr(setup.Path, "home", lambda: pathlib.Path("/home/ana"))
@@ -273,9 +292,12 @@ class TestVaultProfile:
 
     def test_profile_call_carries_vault_name_and_command(self, vault):
         runner = Runner()
-        assert setup.install_terminal_profile(
-            str(vault), "uv run compass-update.py", "Shared Goals", runner=runner
-        ) is True
+        assert (
+            setup.install_terminal_profile(
+                str(vault), "uv run compass-update.py", "Shared Goals", runner=runner
+            )
+            is True
+        )
         cmd = runner.calls[0]
         assert pathlib.Path(cmd[1]).name == "terminal_profile.py"
         assert cmd[cmd.index("--vault") + 1] == str(vault)
@@ -289,13 +311,15 @@ class TestVaultProfile:
         runner = Runner()
         assert setup.run(args_of(env), ask=asker, runner=runner, isatty=True) == 0
         assert len(runner.calls) == 1
-        assert "compass-update.py" in runner.calls[0][runner.calls[0].index("--command") + 1]
+        assert (
+            "compass-update.py"
+            in runner.calls[0][runner.calls[0].index("--command") + 1]
+        )
 
     def test_failed_profile_fails_the_run(self, workplace, vault, capsys):
         env = workplace / ".env"
         asker = Asker(["y", "https://api.example", "key-77", str(vault)])
-        assert setup.run(args_of(env), ask=asker, runner=Runner(1),
-                        isatty=True) == 1
+        assert setup.run(args_of(env), ask=asker, runner=Runner(1), isatty=True) == 1
         assert "terminal profile not installed" in capsys.readouterr().err
 
     def test_vault_without_plugin_is_reported_as_skip(self, workplace, vault, capsys):
@@ -306,18 +330,24 @@ class TestVaultProfile:
         """
         env = workplace / ".env"
         asker = Asker(["y", "https://api.example", "key-77", str(vault)])
-        runner = Runner(output="Terminal plugin not installed in the vault — profile skipped\n")
+        runner = Runner(
+            output="Terminal plugin not installed in the vault — profile skipped\n"
+        )
         assert setup.run(args_of(env), ask=asker, runner=runner, isatty=True) == 0
         out = capsys.readouterr().out
         assert "profile not written" in out
         assert "takes effect after an Obsidian restart" not in out
 
-    def test_absent_vault_from_existing_env_is_skipped_not_failed(self, workplace, vault, capsys):
+    def test_absent_vault_from_existing_env_is_skipped_not_failed(
+        self, workplace, vault, capsys
+    ):
         # A fully configured .env whose vault dir no longer exists (another
         # machine, a moved vault): nothing to ask — the user is not quizzed —
         # the profile step just skips.
         env = workplace / ".env"
-        env.write_text(FULL_ENV.replace("~/Vault", str(workplace / "gone")), encoding="utf-8")
+        env.write_text(
+            FULL_ENV.replace("~/Vault", str(workplace / "gone")), encoding="utf-8"
+        )
         asker = Asker([])
         runner = Runner()
         assert setup.run(args_of(env), ask=asker, runner=runner, isatty=True) == 0
@@ -348,48 +378,70 @@ class TestShellAlias:
         rc_file = tmp_path / ".zshrc"
         env = workplace / ".env"
         env.write_text(FULL_ENV, encoding="utf-8")
-        assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "added"
+        assert (
+            setup.ensure_shell_alias(
+                str(rc_file), "/home/ana/work/text", ask=lambda _: "y"
+            )
+            == "added"
+        )
         text = rc_file.read_text(encoding="utf-8")
         # A shell function that calls the skill directly: no workplace target.
         skill = setup._home_relative(str(setup.Path(setup.__file__).resolve().parent))
         assert (
-            f'sg() {{ uv run --project {skill} python {skill}/compass-update.py '
+            f"sg() {{ uv run --project {skill} python {skill}/compass-update.py "
             f'--env-file /home/ana/work/text/.env "$@"; }}' in text
         )
         assert self.MARKER in text
         # Idempotent: a second run replaces, never duplicates.
-        assert setup.ensure_shell_alias(str(rc_file), "/home/ana/work/text", ask=lambda _: "y") == "present"
+        assert (
+            setup.ensure_shell_alias(
+                str(rc_file), "/home/ana/work/text", ask=lambda _: "y"
+            )
+            == "present"
+        )
         assert rc_file.read_text(encoding="utf-8") == text
 
     def test_the_rc_file_keeps_every_line_it_had(self, workplace, tmp_path):
         """`sg` is appended; the setup never edits or removes what was there."""
         rc_file = tmp_path / ".zshrc"
-        rc_file.write_text("export A=1\nalias compass='my own thing'\n", encoding="utf-8")
-        assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "added"
+        rc_file.write_text(
+            "export A=1\nalias compass='my own thing'\n", encoding="utf-8"
+        )
+        assert (
+            setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "added"
+        )
         text = rc_file.read_text(encoding="utf-8")
         assert text.startswith("export A=1\nalias compass='my own thing'\n")
         assert "sg() {" in text
 
     def test_alias_declined_writes_nothing(self, workplace, tmp_path):
         rc_file = tmp_path / ".zshrc"
-        assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "n") == "declined"
+        assert (
+            setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "n")
+            == "declined"
+        )
         assert not rc_file.exists()
 
     def test_existing_foreign_sg_command_left_alone(self, workplace, tmp_path):
         rc_file = tmp_path / ".zshrc"
         rc_file.write_text("sg() { my own thing; }\n", encoding="utf-8")
-        assert setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "foreign"
+        assert (
+            setup.ensure_shell_alias(str(rc_file), "/w", ask=lambda _: "y") == "foreign"
+        )
         assert rc_file.read_text(encoding="utf-8") == "sg() { my own thing; }\n"
 
 
 class TestHomeExpansion:
-    @pytest.mark.parametrize("given,expected", [
-        ("~/Vault", str(pathlib.Path.home()) + "/Vault"),
-        ("~", str(pathlib.Path.home())),
-        ("/abs/Vault", "/abs/Vault"),
-        ("$HOME/Vault", "$HOME/Vault"),
-        ("", ""),
-    ])
+    @pytest.mark.parametrize(
+        "given,expected",
+        [
+            ("~/Vault", str(pathlib.Path.home()) + "/Vault"),
+            ("~", str(pathlib.Path.home())),
+            ("/abs/Vault", "/abs/Vault"),
+            ("$HOME/Vault", "$HOME/Vault"),
+            ("", ""),
+        ],
+    )
     def test_expansion_is_home_prefix_only(self, given, expected):
         # `$HOME/...` is deliberately NOT expanded: .env stores what the user
         # typed, and two layers of expansion would rewrite their intent.
@@ -411,9 +463,16 @@ class TestCli:
         env = workplace / ".env"
         asker = Asker(["y", str(vault), "n"])
         rc = setup.run(
-            args_of(env, defaults=[f"{setup.API_URL_KEY}=https://d",
-                                  f"{setup.AGENT_KEY_ID_KEY}=k"]),
-            ask=asker, runner=Runner(), isatty=True,
+            args_of(
+                env,
+                defaults=[
+                    f"{setup.API_URL_KEY}=https://d",
+                    f"{setup.AGENT_KEY_ID_KEY}=k",
+                ],
+            ),
+            ask=asker,
+            runner=Runner(),
+            isatty=True,
         )
         assert rc == 0
         assert asker.asked_keys == ["consent", setup.VAULT_PATH_KEY, "alias"]
@@ -421,4 +480,3 @@ class TestCli:
         assert values[setup.API_URL_KEY] == "https://d"
         assert values[setup.AGENT_KEY_ID_KEY] == "k"
         assert values[setup.VAULT_PATH_KEY] == str(vault)
-

@@ -83,10 +83,20 @@ def _shared_goals_task(lines: list[dict]) -> object:
 
 
 def _selected_goal_title(lines: list[dict], logger, monkeypatch) -> str:
-    monkeypatch.setattr(compass, "run_hindsight_recall", lambda *_: compass.Recall(memories=()))
-    monkeypatch.setattr(compass, "run_hermes_raw", lambda *_args, **_kwargs: ('{"signal":"Do the next step."}', 0.1))
+    monkeypatch.setattr(
+        compass, "run_hindsight_recall", lambda *_: compass.Recall(memories=())
+    )
+    monkeypatch.setattr(
+        compass,
+        "run_hermes_raw",
+        lambda *_args, **_kwargs: ('{"signal":"Do the next step."}', 0.1),
+    )
     result = compass.run_shared_goals_signal(
-        _shared_goals_task(lines), "test-model", "test-provider", logger, compass.CompassCallState()
+        _shared_goals_task(lines),
+        "test-model",
+        "test-provider",
+        logger,
+        compass.CompassCallState(),
     )
     return result.area["lines"][0]["title"]
 
@@ -100,7 +110,9 @@ def test_boundary_payload_contract_accepts_valid(name: str) -> None:
     BoundaryPayload.model_validate(payload)
 
 
-@pytest.mark.parametrize("reason", sorted(_fixture("boundary_payloads.json")["invalid"]))
+@pytest.mark.parametrize(
+    "reason", sorted(_fixture("boundary_payloads.json")["invalid"])
+)
 def test_boundary_payload_contract_rejects_invalid(reason: str) -> None:
     payload = _fixture("boundary_payloads.json")["invalid"][reason]
     with pytest.raises(ValidationError):
@@ -114,7 +126,10 @@ def test_boundary_payload_contract_rejects_invalid(reason: str) -> None:
 
 def test_platform_lines_follow_platform_dimension_order() -> None:
     payload = _fixture("platform_shared_goals.json")
-    tags = [re.search(r"#sg-\S+", line["title"]).group(0) for line in platform.build_platform_lines(payload)]
+    tags = [
+        re.search(r"#sg-\S+", line["title"]).group(0)
+        for line in platform.build_platform_lines(payload)
+    ]
     assert tags == ["#sg-music", "#sg-photo", "#sg-run", "#sg-read"]
 
 
@@ -126,7 +141,9 @@ def test_rendered_dimension_order_follows_platform(logger, monkeypatch) -> None:
     assert runtime["ranking_fallback"] is False
 
 
-def test_platform_outage_falls_back_to_skill_order_and_is_flagged(logger, monkeypatch) -> None:
+def test_platform_outage_falls_back_to_skill_order_and_is_flagged(
+    logger, monkeypatch
+) -> None:
     monkeypatch.setattr(platform, "fetch_platform_shared_goals", lambda: None)
     monkeypatch.setattr(compass, "datetime", FrozenDatetime)
     runtime = compass.build_runtime([], {}, logger)
@@ -144,7 +161,9 @@ def test_never_fed_goal_is_selected_first(logger, monkeypatch) -> None:
 def test_equal_hunger_keeps_platform_order(logger, monkeypatch) -> None:
     payload = _fixture("platform_shared_goals.json")
     payload["dimension_order"] = ["faith", "will", "mind"]
-    payload["dimensions"] = [block for block in payload["dimensions"] if block["dimension"] != "feeling"]
+    payload["dimensions"] = [
+        block for block in payload["dimensions"] if block["dimension"] != "feeling"
+    ]
     lines = platform.build_platform_lines(payload)
     assert "#sg-photo" in _selected_goal_title(lines, logger, monkeypatch)
 
@@ -155,7 +174,8 @@ def test_platform_unavailable_is_flagged(tmp_path, monkeypatch) -> None:
 
     compass_md = tmp_path / "Compass.md"
     compass_md.write_text(
-        "## Day Notes\n\n- [ ] keep me\n\n## Shared Goals\n\n- Photo #sg-photo hunger:3d\n", encoding="utf-8"
+        "## Day Notes\n\n- [ ] keep me\n\n## Shared Goals\n\n- Photo #sg-photo hunger:3d\n",
+        encoding="utf-8",
     )
     before = compass_md.read_text(encoding="utf-8")
     argv = ["daily-shared-goals-status.py"]
@@ -191,7 +211,11 @@ def test_area_messages_cover_each_area_with_header_only_first(monkeypatch) -> No
 
     messages = compass.render_area_messages(context)
 
-    area_names = [area["name"] for dimension in context["dimensions"] for area in dimension["areas"]]
+    area_names = [
+        area["name"]
+        for dimension in context["dimensions"]
+        for area in dimension["areas"]
+    ]
     assert [name for name, _ in messages] == area_names
     header = golden.splitlines()[0]
     assert messages[0][1].startswith(header)

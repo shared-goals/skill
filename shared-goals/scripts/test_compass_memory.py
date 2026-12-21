@@ -46,12 +46,17 @@ def test_reader_exposes_recall_only() -> None:
     reader = MemoryReader(FakeClient(), "bank")
     public = {name for name in dir(reader) if not name.startswith("_")}
     assert public == {"recall"}
-    assert not any(hasattr(reader, name) for name in ("reflect", "retain", "learn", "create_mental_model", "client"))
+    assert not any(
+        hasattr(reader, name)
+        for name in ("reflect", "retain", "learn", "create_mental_model", "client")
+    )
 
 
 def test_recall_request_is_scoped() -> None:
     client = FakeClient(_response())
-    MemoryReader(client, "hermes").recall("q", max_tokens=256, tags=("project:sg",), tags_match="all_strict")
+    MemoryReader(client, "hermes").recall(
+        "q", max_tokens=256, tags=("project:sg",), tags_match="all_strict"
+    )
     (args, kwargs) = client.calls[0]
     assert args == ("hermes", "q")
     assert kwargs["tags"] == ["project:sg"]
@@ -66,7 +71,9 @@ def test_recall_without_tags_sends_none() -> None:
     assert client.calls[0][1]["tags"] is None
 
 
-def test_open_memory_reader_reads_config_and_closes_client(tmp_path: Path, monkeypatch) -> None:
+def test_open_memory_reader_reads_config_and_closes_client(
+    tmp_path: Path, monkeypatch
+) -> None:
     seen: dict = {}
 
     class FakeHindsight:
@@ -76,13 +83,23 @@ def test_open_memory_reader_reads_config_and_closes_client(tmp_path: Path, monke
         def close(self) -> None:
             seen["closed"] = True
 
-    monkeypatch.setitem(sys.modules, "hindsight_client", SimpleNamespace(Hindsight=FakeHindsight))
+    monkeypatch.setitem(
+        sys.modules, "hindsight_client", SimpleNamespace(Hindsight=FakeHindsight)
+    )
     config = tmp_path / "config.json"
-    config.write_text(json.dumps({"api_url": "http://h.test/", "bank_id": "b1", "apiKey": "k"}), encoding="utf-8")
+    config.write_text(
+        json.dumps({"api_url": "http://h.test/", "bank_id": "b1", "apiKey": "k"}),
+        encoding="utf-8",
+    )
     with pytest.raises(RuntimeError), open_memory_reader(config, timeout=5):
         assert "closed" not in seen
         raise RuntimeError("recall failed")
-    assert seen == {"base_url": "http://h.test", "api_key": "k", "timeout": 5, "closed": True}
+    assert seen == {
+        "base_url": "http://h.test",
+        "api_key": "k",
+        "timeout": 5,
+        "closed": True,
+    }
 
 
 # T-LLM-3 ---------------------------------------------------------------------
@@ -92,12 +109,17 @@ def test_recall_returns_memory_text_and_ids() -> None:
     client = FakeClient(_response((("mem-1", "First fact"), ("mem-2", "Second fact"))))
     recall = MemoryReader(client, "hermes").recall("q", max_tokens=256)
     assert recall == Recall(
-        memories=(RecalledMemory(id="mem-1", text="First fact"), RecalledMemory(id="mem-2", text="Second fact"))
+        memories=(
+            RecalledMemory(id="mem-1", text="First fact"),
+            RecalledMemory(id="mem-2", text="Second fact"),
+        )
     )
 
 
 def test_recall_with_no_results_is_empty() -> None:
-    assert MemoryReader(FakeClient(_response()), "hermes").recall("q", max_tokens=256) == Recall(memories=())
+    assert MemoryReader(FakeClient(_response()), "hermes").recall(
+        "q", max_tokens=256
+    ) == Recall(memories=())
 
 
 def test_recall_errors_propagate_to_caller() -> None:

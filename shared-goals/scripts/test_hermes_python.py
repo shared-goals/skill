@@ -4,6 +4,7 @@ hermes-agent is a uv project (no venv/); scripts needing hermes_cli /
 hermes_state must resolve the interpreter through uv. This is the single
 owner of that resolution (DRY) — see the pitfall in sg-area-craft SKILL.md.
 """
+
 from __future__ import annotations
 
 import json
@@ -20,7 +21,9 @@ def install(tmp_path, monkeypatch):
     project.mkdir(parents=True)
     (project / "pyproject.toml").touch()
     uv = tmp_path / "uv"
-    uv.write_text(f'#!/bin/sh\ncd "$2" || exit 1\nshift 4\nexec "{sys.executable}" "$@"\n')
+    uv.write_text(
+        f'#!/bin/sh\ncd "$2" || exit 1\nshift 4\nexec "{sys.executable}" "$@"\n'
+    )
     uv.chmod(0o700)
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", str(tmp_path))

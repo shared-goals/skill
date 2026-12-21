@@ -41,8 +41,14 @@ class HindsightIngestCompletionHookTests(unittest.TestCase):
     def test_silent_for_unwatched_event(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "state.json"
-            state_path.write_text(json.dumps({"status": "processing"}), encoding="utf-8")
-            out = mod.run_for_event({"event": "other.event"}, state_path=state_path, counts_fn=lambda *_: {"total": 0})
+            state_path.write_text(
+                json.dumps({"status": "processing"}), encoding="utf-8"
+            )
+            out = mod.run_for_event(
+                {"event": "other.event"},
+                state_path=state_path,
+                counts_fn=lambda *_: {"total": 0},
+            )
         self.assertIsNone(out)
 
     def test_silent_when_not_processing(self) -> None:
@@ -59,7 +65,9 @@ class HindsightIngestCompletionHookTests(unittest.TestCase):
     def test_silent_when_queue_not_quiet(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "state.json"
-            state_path.write_text(json.dumps({"status": "processing"}), encoding="utf-8")
+            state_path.write_text(
+                json.dumps({"status": "processing"}), encoding="utf-8"
+            )
             out = mod.run_for_event(
                 {"event": "retain.completed", "operation_id": "op-1"},
                 state_path=state_path,
@@ -78,7 +86,10 @@ class HindsightIngestCompletionHookTests(unittest.TestCase):
     def test_retain_completed_finalizes_when_queue_quiet(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "state.json"
-            state_path.write_text(json.dumps({"status": "processing", "started_at": "t0"}), encoding="utf-8")
+            state_path.write_text(
+                json.dumps({"status": "processing", "started_at": "t0"}),
+                encoding="utf-8",
+            )
             out = mod.run_for_event(
                 {"event": "retain.completed", "operation_id": "op-retain"},
                 state_path=state_path,
@@ -101,7 +112,10 @@ class HindsightIngestCompletionHookTests(unittest.TestCase):
     def test_marks_completed_when_queue_quiet(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             state_path = Path(tmp) / "state.json"
-            state_path.write_text(json.dumps({"status": "processing", "started_at": "t0"}), encoding="utf-8")
+            state_path.write_text(
+                json.dumps({"status": "processing", "started_at": "t0"}),
+                encoding="utf-8",
+            )
             out = mod.run_for_event(
                 {"event": "consolidation.completed", "operation_id": "op-2"},
                 state_path=state_path,

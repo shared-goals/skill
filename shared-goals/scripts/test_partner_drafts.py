@@ -29,16 +29,36 @@ SUBSCRIPTIONS = {
         {
             "contract_id": "c-1",
             "member": {"username": "alex", "display_name": "Alex", "public_repo": None},
-            "goal": {"goal_id": "sg-adoption", "title": "Adopt Shared Goals", "description": "Learn."},
+            "goal": {
+                "goal_id": "sg-adoption",
+                "title": "Adopt Shared Goals",
+                "description": "Learn.",
+            },
             "commits": [
-                {"kind": "planning", "done": None, "next_step": "Expect a first Instruction.", "time_minutes": None, "happy_moment": None},
-                {"kind": "report", "done": "Asked my agent.", "next_step": "Keep one Instruction.", "time_minutes": 20, "happy_moment": "The plan appeared."},
+                {
+                    "kind": "planning",
+                    "done": None,
+                    "next_step": "Expect a first Instruction.",
+                    "time_minutes": None,
+                    "happy_moment": None,
+                },
+                {
+                    "kind": "report",
+                    "done": "Asked my agent.",
+                    "next_step": "Keep one Instruction.",
+                    "time_minutes": 20,
+                    "happy_moment": "The plan appeared.",
+                },
             ],
         },
         {
             "contract_id": "c-2",
             "member": {"username": "anna", "display_name": "Anna", "public_repo": None},
-            "goal": {"goal_id": "sg-adoption", "title": "Adopt Shared Goals", "description": "Learn."},
+            "goal": {
+                "goal_id": "sg-adoption",
+                "title": "Adopt Shared Goals",
+                "description": "Learn.",
+            },
             "commits": [],
         },
     ],
@@ -83,19 +103,30 @@ def _no_experience(query: str, tags: tuple[str, ...]) -> list[str]:
 
 
 def test_first_run_reads_everything_and_drafts_for_contracts_with_commits(workspace):
-    drafts = job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, now="2026-12-19T15:00:00+00:00")
+    drafts = job.run(
+        "agent-forge",
+        llm=workspace["llm"],
+        recall=_no_experience,
+        now="2026-12-19T15:00:00+00:00",
+    )
 
     assert drafts == 1
     assert workspace["since"] is None
     contract_id, title, body = workspace["drafts"][0]
-    assert (contract_id, title, body) == ("c-1", "One small step", "Do this one thing first.")
+    assert (contract_id, title, body) == (
+        "c-1",
+        "One small step",
+        "Do this one thing first.",
+    )
     prompt = workspace["prompts"][0]
     assert "agent-forge connector" in prompt
     assert "Expect a first Instruction." in prompt
     assert "The plan appeared." in prompt
     assert "Adopt Shared Goals" in prompt
     assert "alex" in prompt
-    saved = json.loads((job.STATE_DIR / "partner-agent-forge.json").read_text(encoding="utf-8"))
+    saved = json.loads(
+        (job.STATE_DIR / "partner-agent-forge.json").read_text(encoding="utf-8")
+    )
     assert saved == {"last_run_at": "2026-12-19T15:00:00+00:00"}
 
 
@@ -104,15 +135,27 @@ def test_next_run_asks_only_for_commits_after_the_previous_run(workspace):
         json.dumps({"last_run_at": "2026-12-19T14:00:00+00:00"}), encoding="utf-8"
     )
 
-    job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, now="2026-12-19T15:00:00+00:00")
+    job.run(
+        "agent-forge",
+        llm=workspace["llm"],
+        recall=_no_experience,
+        now="2026-12-19T15:00:00+00:00",
+    )
 
     assert workspace["since"] == "2026-12-19T14:00:00+00:00"
 
 
 def test_nothing_new_means_no_model_call_and_no_draft(workspace, monkeypatch, capsys):
     empty = {**SUBSCRIPTIONS, "result": [SUBSCRIPTIONS["result"][1]]}
-    monkeypatch.setattr(sgp, "list_partner_subscriptions", lambda partner_id, commits_since=None: empty)
-    drafts = job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, now="2026-12-19T15:00:00+00:00")
+    monkeypatch.setattr(
+        sgp, "list_partner_subscriptions", lambda partner_id, commits_since=None: empty
+    )
+    drafts = job.run(
+        "agent-forge",
+        llm=workspace["llm"],
+        recall=_no_experience,
+        now="2026-12-19T15:00:00+00:00",
+    )
 
     assert drafts == 0
     assert workspace["prompts"] == []
@@ -121,7 +164,9 @@ def test_nothing_new_means_no_model_call_and_no_draft(workspace, monkeypatch, ca
 
 
 def test_dry_run_asks_the_model_but_saves_no_draft(workspace):
-    drafts = job.run("agent-forge", llm=workspace["llm"], recall=_no_experience, dry_run=True)
+    drafts = job.run(
+        "agent-forge", llm=workspace["llm"], recall=_no_experience, dry_run=True
+    )
 
     assert drafts == 1
     assert workspace["drafts"] == []
@@ -133,20 +178,31 @@ def test_missing_partner_file_stops_before_any_call(workspace, tmp_path, capsys)
     assert "partners/nobody.md" in capsys.readouterr().err
 
 
-def test_model_settings_default_to_the_hermes_auxiliary_model(workspace, monkeypatch, tmp_path):
+def test_model_settings_default_to_the_hermes_auxiliary_model(
+    workspace, monkeypatch, tmp_path
+):
     (job.PARTNER_DIR / "plain.md").write_text("Just a prompt.\n", encoding="utf-8")
-    monkeypatch.setattr(job, "load_hermes_config", lambda: {"auxiliary": {"provider": "custom:aux", "model": "aux-model"}})
+    monkeypatch.setattr(
+        job,
+        "load_hermes_config",
+        lambda: {"auxiliary": {"provider": "custom:aux", "model": "aux-model"}},
+    )
 
     partner = job.load_partner("plain")
 
-    assert partner == {"prompt": "Just a prompt.", "provider": "custom:aux", "model": "aux-model", "tags": ["wtd", "published"]}
+    assert partner == {
+        "prompt": "Just a prompt.",
+        "provider": "custom:aux",
+        "model": "aux-model",
+        "tags": ["wtd", "published"],
+    }
 
 
 def test_partner_file_can_choose_other_experience_tags(workspace, monkeypatch):
     (job.PARTNER_DIR / "own.md").write_text(
         "---\ntags: [wtd, draft]\n---\nPrompt.\n", encoding="utf-8"
     )
-    monkeypatch.setattr(job, "load_hermes_config", lambda: {})
+    monkeypatch.setattr(job, "load_hermes_config", dict)
 
     assert job.load_partner("own")["tags"] == ["wtd", "draft"]
 

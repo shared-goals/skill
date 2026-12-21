@@ -80,13 +80,17 @@ class Evidence(BaseModel):
     def line_ids(self) -> frozenset[str]:
         return frozenset(self.line_id(i) for i in range(len(self.lines)))
 
-    def check_advice(self, advice: AreaAdvice, memory_ids: frozenset[str] = frozenset()) -> None:
+    def check_advice(
+        self, advice: AreaAdvice, memory_ids: frozenset[str] = frozenset()
+    ) -> None:
         if advice.area != self.key:
             raise ValueError(f"advice for '{advice.area}' given to area '{self.key}'")
         if len(advice.signal) > self.signal_max_chars:
             raise ValueError(f"signal exceeds {self.signal_max_chars} chars")
         known = {"line": self.line_ids, "memory": memory_ids}
-        unknown = [ref.id for ref in advice.source_refs if ref.id not in known[ref.kind]]
+        unknown = [
+            ref.id for ref in advice.source_refs if ref.id not in known[ref.kind]
+        ]
         if unknown:
             raise ValueError(f"unknown source_refs: {', '.join(unknown)}")
 

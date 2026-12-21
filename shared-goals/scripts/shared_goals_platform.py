@@ -180,7 +180,12 @@ def _agent_request(
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    return Request(urljoin(base_url.rstrip("/") + "/", path), data=data, headers=headers, method=method), timeout
+    return Request(
+        urljoin(base_url.rstrip("/") + "/", path),
+        data=data,
+        headers=headers,
+        method=method,
+    ), timeout
 
 
 def _request_json(request: Request, timeout: int) -> dict[str, Any] | None:
@@ -236,7 +241,9 @@ def set_public_repo(public_repo: str | None) -> dict[str, Any] | None:
     instance rejects the write, because the caller cannot tell "cleared" from
     "nothing happened" otherwise.
     """
-    built = _agent_request("api/v1/me", method="PATCH", body={"public_repo": public_repo})
+    built = _agent_request(
+        "api/v1/me", method="PATCH", body={"public_repo": public_repo}
+    )
     if built is None:
         return None
     request, timeout = built
@@ -290,7 +297,9 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
     if not section:
         return []
 
-    goal_pattern = re.compile(r"^-\s+(?P<title>.+?)\s+(?P<tag>#[A-Za-z0-9_.-]+)\s+hunger:(?P<hunger>\S+)\s*$")
+    goal_pattern = re.compile(
+        r"^-\s+(?P<title>.+?)\s+(?P<tag>#[A-Za-z0-9_.-]+)\s+hunger:(?P<hunger>\S+)\s*$"
+    )
     # A task is ANY non-empty content line under a goal headline — dash bullet,
     # checkbox, tab indent or bare text. Nothing a user types under a goal may
     # be invisible to the parser (an invisible line would be silently wiped by
@@ -349,7 +358,9 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
     return out
 
 
-def detect_user_added_steps(goals: list[dict[str, Any]], payload: dict[str, Any]) -> dict[str, list[str]]:
+def detect_user_added_steps(
+    goals: list[dict[str, Any]], payload: dict[str, Any]
+) -> dict[str, list[str]]:
     """Map goal_id -> task lines in the file that are not platform next steps.
 
     Both sides are normalized the same way (strip + goal-tag-suffix strip), so
@@ -418,17 +429,24 @@ def move_lines_to_quick_tasks(text: str, lines: list[str]) -> str:
 
     headings = _iter_heading_positions(text)
     quick_index = next(
-        (i for i, (_, title, _) in enumerate(headings) if title == QUICK_TASKS_HEADING), None
+        (i for i, (_, title, _) in enumerate(headings) if title == QUICK_TASKS_HEADING),
+        None,
     )
     if quick_index is not None:
         start, _, level = headings[quick_index]
         # The section ends at the next heading of its own level or higher.
         end = next(
-            (offset for offset, _, other in headings[quick_index + 1 :] if other <= level),
+            (
+                offset
+                for offset, _, other in headings[quick_index + 1 :]
+                if other <= level
+            ),
             len(text),
         )
         section = text[start:end]
-        additions = "\n".join(f"- [ ] {str(line).strip()}" for line in lines if str(line).strip())
+        additions = "\n".join(
+            f"- [ ] {str(line).strip()}" for line in lines if str(line).strip()
+        )
         stripped = section.rstrip("\n")
         if stripped.strip():
             rebuilt = f"{stripped}\n{additions}\n"
@@ -438,7 +456,9 @@ def move_lines_to_quick_tasks(text: str, lines: list[str]) -> str:
             rebuilt += "\n"
         return text[:start] + rebuilt + text[end:]
 
-    additions = "\n".join(f"- [ ] {str(line).strip()}" for line in lines if str(line).strip())
+    additions = "\n".join(
+        f"- [ ] {str(line).strip()}" for line in lines if str(line).strip()
+    )
     block = f"\n# {QUICK_TASKS_HEADING}\n\n{additions}\n"
     return (text.rstrip("\n") + "\n" if text.strip() else "") + block
 
@@ -505,7 +525,10 @@ def _payload_goal(payload: dict[str, Any], goal_id: str) -> dict[str, Any] | Non
         return None
     for block in dims:
         for goal in (block.get("goals") if isinstance(block, dict) else None) or []:
-            if isinstance(goal, dict) and str(goal.get("goal_id", "")).strip() == goal_id:
+            if (
+                isinstance(goal, dict)
+                and str(goal.get("goal_id", "")).strip() == goal_id
+            ):
                 return goal
     return None
 
@@ -603,7 +626,9 @@ def create_contract(
         raise RuntimeError(f"Join API failed: {exc}") from exc
 
 
-def build_platform_lines(payload: dict[str, Any], *, append_goal_tag: bool = False) -> list[dict[str, str]]:
+def build_platform_lines(
+    payload: dict[str, Any], *, append_goal_tag: bool = False
+) -> list[dict[str, str]]:
     dims = payload.get("dimensions") if isinstance(payload, dict) else None
     if not isinstance(dims, list):
         return []
@@ -650,7 +675,11 @@ def build_platform_lines(payload: dict[str, Any], *, append_goal_tag: bool = Fal
                 if gid:
                     goal_tag = f"#{gid}"
             dim_tags = " ".join(_goal_dim_tags(goal, dim))
-            title = " ".join(part for part in [goal_title, goal_tag, dim_tags, f"hunger:{hunger}d"] if part).strip()
+            title = " ".join(
+                part
+                for part in [goal_title, goal_tag, dim_tags, f"hunger:{hunger}d"]
+                if part
+            ).strip()
             if not title:
                 continue
 
@@ -732,10 +761,14 @@ def _sync_planning_only_goal(
     if not ui.yes_no(prompt, default=True):
         # Lines are already in move_list (pre-seeded): declined means they move
         # to # Quick Tasks — do NOT extend again (would duplicate them).
-        ui.note(f"Declined: moved {len(user_lines)} line(s) from '{title}' to # {QUICK_TASKS_HEADING}.")
+        ui.note(
+            f"Declined: moved {len(user_lines)} line(s) from '{title}' to # {QUICK_TASKS_HEADING}."
+        )
         return 0
 
-    incomplete = list(goal["incomplete"]) + [line for line in user_lines if line not in goal["incomplete"]]
+    incomplete = list(goal["incomplete"]) + [
+        line for line in user_lines if line not in goal["incomplete"]
+    ]
     # Planning costs about a minute of real attention, so the blank answer is 1
     # (not "skip"): the act is recorded even when the user just hits Enter.
     minutes = ui.optional_minutes(title, default=1)
@@ -794,7 +827,10 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
     # Lines of planning-only goals are pending moves: they go to # Quick Tasks
     # unless the planning offer accepts them (then they are removed below).
     move_list = [
-        line for goal in goals if not goal["completed"] for line in user_added.get(str(goal["goal_id"]), [])
+        line
+        for goal in goals
+        if not goal["completed"]
+        for line in user_added.get(str(goal["goal_id"]), [])
     ]
 
     # Mirror the existing non-interactive guard: no prompts at all; lines that
@@ -829,7 +865,12 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
                 )
             continue
 
-        ui.show_completed(str(goal["goal_title"]), str(goal["goal_tag"]), list(goal["completed"]), list(goal["incomplete"]))
+        ui.show_completed(
+            str(goal["goal_title"]),
+            str(goal["goal_tag"]),
+            list(goal["completed"]),
+            list(goal["incomplete"]),
+        )
 
         if not ui.yes_no("Create commit for this goal?"):
             # A declined completed-commit offer still leaves the goal's
@@ -841,7 +882,9 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
         happy_moment = ui.happy_moment(goal["goal_title"])
         done = "\n".join(goal["completed"]).strip()
         next_step = "\n".join(goal["incomplete"]).strip() or None
-        done, next_step = ui.commit_field_preview(goal["goal_title"], done=done, next_step=next_step)
+        done, next_step = ui.commit_field_preview(
+            goal["goal_title"], done=done, next_step=next_step
+        )
 
         # A ticked Instruction is completed by this report Commit: the Commit
         # refers to the first such Instruction instead of the compass digest.
@@ -968,7 +1011,9 @@ def _owned_positions(text: str) -> list[tuple[int, str, int]]:
     sections.
     """
     headings = _iter_heading_positions(text)
-    if not any(level == 1 or title in LEGACY_GENERATED_TITLES for _, title, level in headings):
+    if not any(
+        level == 1 or title in LEGACY_GENERATED_TITLES for _, title, level in headings
+    ):
         return headings
     # The generated or legacy section a level-2 heading sits below, if any.
     below: str | None = None
@@ -994,7 +1039,9 @@ def _owned_positions(text: str) -> list[tuple[int, str, int]]:
     return out
 
 
-def _starts_request_group(headings: list[tuple[int, str, int]], index: int, text: str) -> bool:
+def _starts_request_group(
+    headings: list[tuple[int, str, int]], index: int, text: str
+) -> bool:
     """Whether the level-2 heading at `index` opens a group of the generated
     requests section: the first line under a member's `## <username>` heading
     is a request item. Any other first line ends the generated section, and
@@ -1002,7 +1049,9 @@ def _starts_request_group(headings: list[tuple[int, str, int]], index: int, text
     line_end = text.find("\n", headings[index][0])
     body_start = line_end + 1 if line_end != -1 else len(text)
     end = headings[index + 1][0] if index + 1 < len(headings) else len(text)
-    first = next((line for line in text[body_start:end].splitlines() if line.strip()), "")
+    first = next(
+        (line for line in text[body_start:end].splitlines() if line.strip()), ""
+    )
     return bool(_REQUEST_ITEM_RE.match(first))
 
 
@@ -1013,8 +1062,11 @@ def _request_parts(draft: dict[str, Any]) -> tuple[str, str, str, str]:
     goal_ref = f" #{goal_id}" if goal_id else ""
     member = draft.get("member") if isinstance(draft.get("member"), dict) else {}
     who = _one_line(member.get("username")) or "unknown"
-    return who, f"{_one_line(draft.get('goal_title'))}{goal_ref}", _one_line(draft.get("title")), _one_line(
-        draft.get("body")
+    return (
+        who,
+        f"{_one_line(draft.get('goal_title'))}{goal_ref}",
+        _one_line(draft.get("title")),
+        _one_line(draft.get("body")),
     )
 
 
@@ -1054,10 +1106,14 @@ def _render_requests_section(payload: dict[str, Any]) -> str:
     then left out of the note)."""
     groups: dict[str, list[str]] = {}
     for draft in owner_drafts(payload):
-        groups.setdefault(request_member_heading(draft), []).append(requested_instruction_block(draft) + "\n")
+        groups.setdefault(request_member_heading(draft), []).append(
+            requested_instruction_block(draft) + "\n"
+        )
     if not groups:
         return ""
-    groups_text = [f"{heading}\n\n" + "\n".join(groups[heading]) for heading in sorted(groups)]
+    groups_text = [
+        f"{heading}\n\n" + "\n".join(groups[heading]) for heading in sorted(groups)
+    ]
     return f"# {REQUESTS_HEADING}\n\n" + "\n".join(groups_text).rstrip("\n") + "\n"
 
 
@@ -1096,7 +1152,10 @@ def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
     try:
         existing = path.read_text(encoding="utf-8", errors="replace")
     except FileNotFoundError:
-        markdown = _generated_block(_render_generated_sections(payload)) + f"# {QUICK_TASKS_HEADING}\n"
+        markdown = (
+            _generated_block(_render_generated_sections(payload))
+            + f"# {QUICK_TASKS_HEADING}\n"
+        )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(markdown, encoding="utf-8")
         return
@@ -1152,4 +1211,8 @@ def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
 def _generated_block(generated: dict[str, str]) -> str:
     """The generated sections in `GENERATED_COMPASS_HEADINGS` order, each
     followed by a blank line."""
-    return "".join(generated[name] + "\n" for name in GENERATED_COMPASS_HEADINGS if name in generated)
+    return "".join(
+        generated[name] + "\n"
+        for name in GENERATED_COMPASS_HEADINGS
+        if name in generated
+    )

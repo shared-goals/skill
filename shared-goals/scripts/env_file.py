@@ -66,9 +66,7 @@ def load_env_file(path: str | os.PathLike[str]) -> dict[str, str]:
     return values
 
 
-def upsert_env_value(
-    path: str | os.PathLike[str], key: str, value: str
-) -> None:
+def upsert_env_value(path: str | os.PathLike[str], key: str, value: str) -> None:
     """Set `key="value"` in `path`, creating the file when absent.
 
     Unrelated lines (comments, blanks, other keys) keep their text and order; an

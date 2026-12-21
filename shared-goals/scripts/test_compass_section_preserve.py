@@ -7,14 +7,13 @@ must be green on its own, without the repo-level conftest fixtures.
 
 from __future__ import annotations
 
+import builtins
 import importlib.util
 import sys
-import builtins
 import tempfile
 import types
 from pathlib import Path
 from unittest import mock
-
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(SCRIPTS_DIR) not in sys.path:
@@ -46,14 +45,28 @@ compass_update = _load_script("compass-update.py")
 
 
 def _goal_spec(goal_tag: str, goal_title: str, *steps: str) -> dict:
-    return {"goal_tag": goal_tag, "goal_title": goal_title, "next_step_text": "\n".join(steps)}
+    return {
+        "goal_tag": goal_tag,
+        "goal_title": goal_title,
+        "next_step_text": "\n".join(steps),
+    }
 
 
 def _payload_from_goal_specs(*specs: dict) -> dict:
-    return {"dimensions": [{"dimension": "mind", "last_fed_at": "2026-11-20T00:00:00+00:00", "goals": list(specs)}]}
+    return {
+        "dimensions": [
+            {
+                "dimension": "mind",
+                "last_fed_at": "2026-11-20T00:00:00+00:00",
+                "goals": list(specs),
+            }
+        ]
+    }
 
 
-HOMELAB_COMPLETED = _goal_spec("#sg-homelab", "Homelab", "Platform step one", "Platform step two")
+HOMELAB_COMPLETED = _goal_spec(
+    "#sg-homelab", "Homelab", "Platform step one", "Platform step two"
+)
 FINANCE_PLANNING = _goal_spec("#sg-finance", "Finance", "Platform budget review")
 MUSIC_PLANNING = _goal_spec("#sg-music", "Music", "Organize library")
 
@@ -67,25 +80,38 @@ CONTRACT_IDS = {"#sg-homelab": "c-home", "#sg-finance": "c-1"}
 def _contracts(*goal_tags: str) -> dict:
     """Active-contracts map for the given goal tags, ids from CONTRACT_IDS."""
     fallback = {"#sg-homelab": "c-home", "#sg-finance": "c-1", "#sg-music": "c-music"}
-    return {tag.lstrip("#"): {"contract_id": CONTRACT_IDS.get(tag, fallback[tag])} for tag in goal_tags}
+    return {
+        tag.lstrip("#"): {"contract_id": CONTRACT_IDS.get(tag, fallback[tag])}
+        for tag in goal_tags
+    }
 
 
 def _goal_headline(spec: dict, hunger: str | None, *, bold: bool = True) -> str:
     title = str(spec["goal_title"])
     tag = str(spec["goal_tag"])
     # A goal with hunger=None renders bare: `- Title #tag`, no hunger suffix.
-    body = f"{title} {tag}" + (f" hunger:{hunger if hunger is not None else '0d'}" if hunger != "never" else "")
+    body = f"{title} {tag}" + (
+        f" hunger:{hunger if hunger is not None else '0d'}" if hunger != "never" else ""
+    )
     return f"- **{body}**" if bold else f"- {body}"
 
 
 def _goal_task_lines(spec: dict, *, checked: tuple[int, ...] = ()) -> list[str]:
     tag = str(spec["goal_tag"])
     steps = [s for s in str(spec["next_step_text"]).split("\n") if s]
-    return [f"  - [{'x' if i in checked else ' '}] {step} {tag}" for i, step in enumerate(steps)]
+    return [
+        f"  - [{'x' if i in checked else ' '}] {step} {tag}"
+        for i, step in enumerate(steps)
+    ]
 
 
-def _dimension(name: str, *specs: dict, hunger: str | None = None, checked: tuple[int, ...] = (),
-               bold: bool = True) -> list[str]:
+def _dimension(
+    name: str,
+    *specs: dict,
+    hunger: str | None = None,
+    checked: tuple[int, ...] = (),
+    bold: bool = True,
+) -> list[str]:
     """One `## Name (hunger)` block; hunger=None means the block has no hunger."""
     label = name.capitalize()
     lines = [f"## {label}{'' if hunger is None else f' ({hunger})'}", ""]
@@ -101,6 +127,7 @@ def _shared_goals_section(*blocks: list[str]) -> str:
 
 # --- file bodies, built from the goal specs above -----------------------------
 
+
 # Every goal headline is bold except EMPTY_GOAL (bare, and no task lines).
 # "never" hunger renders as `hunger:0d`, matching how the renderer spells it.
 def _with_extra(block: list[str], *lines: str) -> list[str]:
@@ -112,7 +139,10 @@ def _with_extra(block: list[str], *lines: str) -> list[str]:
 SHARED_GOALS_WITH_USER_LINE = _shared_goals_section(
     # homelab: one completed step, one platform step, plus a foreign line; the
     # finance goal carries a local-only step, so detection has something to find.
-    _with_extra(_dimension("mind", HOMELAB_COMPLETED, hunger="2d", checked=(0,)), "  - [ ] My extra line #sg-homelab"),
+    _with_extra(
+        _dimension("mind", HOMELAB_COMPLETED, hunger="2d", checked=(0,)),
+        "  - [ ] My extra line #sg-homelab",
+    ),
     _dimension("faith", _goal_spec("#sg-finance", "Finance", "Plan budget")),
     _dimension("will", MUSIC_PLANNING, hunger="never"),
     # An empty goal, bare headline, no task lines — the parser must drop it.
@@ -130,12 +160,19 @@ SHARED_GOALS_COMPLETED_CLEAN = _shared_goals_section(
 
 # Payload matching SHARED_GOALS_COMPLETED_CLEAN exactly: every file line of every
 # goal is a platform step, so user-added-line detection must report nothing.
-COMPLETED_CLEAN_PAYLOAD = _payload_from_goal_specs(HOMELAB_COMPLETED, FINANCE_PLANNING, MUSIC_PLANNING)
+COMPLETED_CLEAN_PAYLOAD = _payload_from_goal_specs(
+    HOMELAB_COMPLETED, FINANCE_PLANNING, MUSIC_PLANNING
+)
 
 # Single planning-only goal (finance), no completed items.
-PLANNING_ONLY_GOAL_FILE = _shared_goals_section(
-    _with_extra(_dimension("mind", FINANCE_PLANNING), "  - [ ] Add quick backup #sg-finance")
-) + "\n"  # the original fixture ended with an extra blank line; pinned as-is
+PLANNING_ONLY_GOAL_FILE = (
+    _shared_goals_section(
+        _with_extra(
+            _dimension("mind", FINANCE_PLANNING), "  - [ ] Add quick backup #sg-finance"
+        )
+    )
+    + "\n"
+)  # the original fixture ended with an extra blank line; pinned as-is
 
 
 def _payload_with_contract() -> dict:
@@ -144,6 +181,8 @@ def _payload_with_contract() -> dict:
     Named accessor kept because several tests steer it as the sync payload.
     """
     return _payload_from_goal_specs(FINANCE_PLANNING)
+
+
 # ---------------------------------------------------------------------------
 
 # Representative Compass.md: preamble, generated sections (stale content), and
@@ -188,7 +227,9 @@ EXISTING_FILE = "\n".join(
 # ---------------------------------------------------------------------------
 
 
-def test_user_section_survives_byte_identical_while_generated_sections_are_replaced() -> None:
+def test_user_section_survives_byte_identical_while_generated_sections_are_replaced() -> (
+    None
+):
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(EXISTING_FILE, encoding="utf-8")
@@ -203,7 +244,9 @@ def test_user_section_survives_byte_identical_while_generated_sections_are_repla
         assert "- **Homelab #sg-homelab hunger:" in text
         # a non-generated section keeps its body verbatim, in place
         assert "## Day Notes\n\n- [ ] Stale day note\n" in text
-        assert text.index("## Day Notes\n\n- [ ] Stale day note\n") < text.index("## Journal")
+        assert text.index("## Day Notes\n\n- [ ] Stale day note\n") < text.index(
+            "## Journal"
+        )
 
 
 def test_preamble_before_first_heading_survives() -> None:
@@ -214,7 +257,9 @@ def test_preamble_before_first_heading_survives() -> None:
         sg.update_compass_markdown(PAYLOAD, path)
         text = path.read_text(encoding="utf-8")
 
-        assert text.startswith("# My Compass\n\nPreamble line one.\nPreamble line two.\n")
+        assert text.startswith(
+            "# My Compass\n\nPreamble line one.\nPreamble line two.\n"
+        )
         assert text.index("# My Compass") < text.index("# Shared Goals")
 
 
@@ -264,7 +309,9 @@ def test_missing_generated_heading_is_inserted_before_first_user_section() -> No
         assert "- [ ] Quick one" in text
         # `# Shared Goals` is the only top-level section: one inserted by the
         # writer, and the user's note has none of its own.
-        assert [line for line in text.splitlines() if line.startswith("# ")] == ["# Shared Goals"]
+        assert [line for line in text.splitlines() if line.startswith("# ")] == [
+            "# Shared Goals"
+        ]
 
 
 def test_existing_user_section_is_untouched_when_shared_goals_is_inserted() -> None:
@@ -273,7 +320,8 @@ def test_existing_user_section_is_untouched_when_shared_goals_is_inserted() -> N
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(
-            "Preamble text.\n\n## Day Notes\n\n- [ ] Keep me note\n\n## Journal\n\nJournal body.\n", encoding="utf-8"
+            "Preamble text.\n\n## Day Notes\n\n- [ ] Keep me note\n\n## Journal\n\nJournal body.\n",
+            encoding="utf-8",
         )
 
         sg.update_compass_markdown(PAYLOAD, path)
@@ -410,7 +458,6 @@ SHARED_GOALS_COMPLETED_CLEAN = "\n".join(
 )
 
 
-
 def test_parse_returns_incomplete_only_goals_and_drops_empty_goals() -> None:
     goals = sg.parse_completed_goals_from_compass_text(SHARED_GOALS_WITH_USER_LINE)
     by_id = {g["goal_id"]: g for g in goals}
@@ -427,7 +474,13 @@ def test_parse_returns_incomplete_only_goals_and_drops_empty_goals() -> None:
     assert "sg-empty" not in by_id
 
     # output shape unchanged
-    assert set(by_id["sg-finance"].keys()) == {"goal_tag", "goal_id", "goal_title", "completed", "incomplete"}
+    assert set(by_id["sg-finance"].keys()) == {
+        "goal_tag",
+        "goal_id",
+        "goal_title",
+        "completed",
+        "incomplete",
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -481,7 +534,9 @@ def test_move_lines_appends_items_under_existing_quick_tasks_section() -> None:
     assert "- [ ] Existing quick task" in quick
     assert "- [ ] Another existing quick task" in quick
     assert "- [ ] My extra line" in quick
-    assert quick.index("- [ ] Another existing quick task") < quick.index("- [ ] My extra line")
+    assert quick.index("- [ ] Another existing quick task") < quick.index(
+        "- [ ] My extra line"
+    )
     # rest of the file untouched
     assert "Today I learned that things are preserved." in result
 
@@ -566,7 +621,9 @@ class FakeUI:
             return default
         return raw.strip().lower() in {"y", "yes"}
 
-    def optional_minutes(self, goal_title: str, *, default: int | None = None) -> int | None:
+    def optional_minutes(
+        self, goal_title: str, *, default: int | None = None
+    ) -> int | None:
         self.minutes_calls.append((goal_title, default))
         # Blank answer semantics: whatever `default` says. The old tests canned
         # this answer as None and never passed a default, so the old behaviour
@@ -579,7 +636,9 @@ class FakeUI:
         self.happy_calls.append(goal_title)
         return None
 
-    def commit_field_preview(self, goal_title: str, *, done: str, next_step: str | None) -> tuple[str, str | None]:
+    def commit_field_preview(
+        self, goal_title: str, *, done: str, next_step: str | None
+    ) -> tuple[str, str | None]:
         self.preview_calls.append((goal_title, done, next_step))
         if self._rich():
             # Mirror RichUI's non-tty behavior without touching stdin: Confirm
@@ -590,7 +649,9 @@ class FakeUI:
             self.yes_no_prompts.append("Edit next step value?")
             self.yes_no_defaults.append(False)
             if self.console:
-                self.console.print(f"Commit preview for '{goal_title}': done={done!r} next_step={next_step!r}")
+                self.console.print(
+                    f"Commit preview for '{goal_title}': done={done!r} next_step={next_step!r}"
+                )
             if self.answers and self.answers[0].lower() in {"y", "yes"}:
                 self.answers.pop(0)
                 done = self._next("New done value:").strip() or done
@@ -622,7 +683,11 @@ class FakeUI:
             self.console.print(message)
 
     def show_completed(
-        self, goal_title: str, goal_tag: str, completed: list[str], incomplete: list[str]
+        self,
+        goal_title: str,
+        goal_tag: str,
+        completed: list[str],
+        incomplete: list[str],
     ) -> None:
         self.show_completed_calls.append((goal_title, goal_tag, completed, incomplete))
 
@@ -667,9 +732,13 @@ def test_sync_shows_candidate_lines_before_the_add_question() -> None:
         path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
         ui = OrderUI(answers=["y"])
 
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=_contracts("#sg-finance")), mock.patch.object(
-            sg, "create_commit"
-        ), mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
+        with (
+            mock.patch.object(
+                sg, "fetch_active_contracts", return_value=_contracts("#sg-finance")
+            ),
+            mock.patch.object(sg, "create_commit"),
+            mock.patch.object(sg.sys.stdin, "isatty", lambda: True),
+        ):
             sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         shown = [e for e in ui.events if e[0] == "note"]
@@ -688,9 +757,11 @@ def test_sync_prompts_and_creates_planning_commit_for_user_added_lines() -> None
         contracts = _contracts("#sg-finance")
         ui = FakeUI(answers=["y"])
 
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
-            sg, "create_commit"
-        ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
+        with (
+            mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
+            mock.patch.object(sg, "create_commit") as create,
+            mock.patch.object(sg.sys.stdin, "isatty", lambda: True),
+        ):
             created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 1
@@ -703,7 +774,9 @@ def test_sync_prompts_and_creates_planning_commit_for_user_added_lines() -> None
         # blank minutes answer + planning default of 1 -> 1 minute recorded
         assert kwargs["time_minutes"] == 1
         assert kwargs["happy_moment"] is None
-        assert kwargs["source_ref"] == sg.commit_source_ref("sg-finance", [], ["Platform budget review", "Add quick backup"])
+        assert kwargs["source_ref"] == sg.commit_source_ref(
+            "sg-finance", [], ["Platform budget review", "Add quick backup"]
+        )
         # exactly one prompt (the planning prompt): no minutes/happy prompts consumed
         assert ui.yes_no_prompts == ["Add 1 line(s) to 'Finance' next steps?"]
         assert ui.yes_no_defaults == [True]
@@ -722,9 +795,11 @@ def test_sync_declined_lines_move_to_quick_tasks() -> None:
         contracts = _contracts("#sg-finance")
         ui = FakeUI(answers=["n"], console=FakeConsole())
 
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
-            sg, "create_commit"
-        ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
+        with (
+            mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
+            mock.patch.object(sg, "create_commit") as create,
+            mock.patch.object(sg.sys.stdin, "isatty", lambda: True),
+        ):
             created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 0
@@ -747,9 +822,11 @@ def test_sync_non_tty_moves_lines_with_notice_and_no_prompts() -> None:
         ui = FakeUI(answers=[], console=FakeConsole())
         stdin_not_tty = types.SimpleNamespace(isatty=lambda: False)
 
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
-            sg, "create_commit"
-        ) as create, mock.patch.object(sg.sys, "stdin", stdin_not_tty):
+        with (
+            mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
+            mock.patch.object(sg, "create_commit") as create,
+            mock.patch.object(sg.sys, "stdin", stdin_not_tty),
+        ):
             created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 0
@@ -761,7 +838,9 @@ def test_sync_non_tty_moves_lines_with_notice_and_no_prompts() -> None:
         assert any("Add quick backup" in line for line in ui.lines)
 
 
-def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line() -> None:
+def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line() -> (
+    None
+):
     # No line of any goal is foreign to the platform payload, so the existing
     # completed-goal flow runs exactly as before: one commit for homelab, no
     # planning prompt for the planning-only goals, and no file write from the
@@ -782,9 +861,11 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
 
         ui = FakeUI(answers=answers, console=FakeConsole())
 
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
-            sg, "create_commit", side_effect=fake_create
-        ), mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
+        with (
+            mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
+            mock.patch.object(sg, "create_commit", side_effect=fake_create),
+            mock.patch.object(sg.sys.stdin, "isatty", lambda: True),
+        ):
             created = sg.sync_compass_tasks(path, COMPLETED_CLEAN_PAYLOAD, ui)
 
         assert created == 1
@@ -793,10 +874,16 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
         assert answers == []
         # the music goal is planning-only but has no contract, so it is skipped
         # before any prompt; nothing was user-added, so nothing was moved.
-        assert ui.yes_no_prompts == ["Create commit for this goal?", "Edit done value?", "Edit next step value?"]
+        assert ui.yes_no_prompts == [
+            "Create commit for this goal?",
+            "Edit done value?",
+            "Edit next step value?",
+        ]
         assert ui.minutes_calls == [("Homelab", None)]
         assert ui.happy_calls == ["Homelab"]
-        assert ui.preview_calls == [("Homelab", "Platform step one", "Platform step two")]
+        assert ui.preview_calls == [
+            ("Homelab", "Platform step one", "Platform step two")
+        ]
         assert path.read_text(encoding="utf-8") == SHARED_GOALS_COMPLETED_CLEAN
 
 
@@ -807,12 +894,21 @@ def test_main_prints_final_summary_line(capsys) -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
         args = types.SimpleNamespace(
-            command="compass", env_file=None, compass_path=str(path), no_sync_completed=True
+            command="compass",
+            env_file=None,
+            compass_path=str(path),
+            no_sync_completed=True,
         )
-        with mock.patch.object(compass_update, "parse_args", return_value=args), \
-             mock.patch.object(compass_update, "fetch_platform_shared_goals", return_value={"dimensions": []}), \
-             mock.patch.object(compass_update, "update_compass_markdown"), \
-             mock.patch.object(compass_update, "sync_compass_tasks", return_value=2):
+        with (
+            mock.patch.object(compass_update, "parse_args", return_value=args),
+            mock.patch.object(
+                compass_update,
+                "fetch_platform_shared_goals",
+                return_value={"dimensions": []},
+            ),
+            mock.patch.object(compass_update, "update_compass_markdown"),
+            mock.patch.object(compass_update, "sync_compass_tasks", return_value=2),
+        ):
             args.no_sync_completed = False
             exit_code = compass_update.main()
         printed = capsys.readouterr().out
@@ -834,11 +930,17 @@ def test_main_fetches_payload_before_syncing() -> None:
             assert isinstance(payload, dict)
             return 0
 
-        with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
-            compass_update, "fetch_platform_shared_goals",
-            side_effect=lambda: calls.append("fetch") or PAYLOAD,
-        ), mock.patch.object(compass_update, "sync_compass_tasks", side_effect=fake_sync), mock.patch.object(
-            compass_update, "update_compass_markdown"
+        with (
+            mock.patch.object(compass_update, "parse_args", return_value=args),
+            mock.patch.object(
+                compass_update,
+                "fetch_platform_shared_goals",
+                side_effect=lambda: calls.append("fetch") or PAYLOAD,
+            ),
+            mock.patch.object(
+                compass_update, "sync_compass_tasks", side_effect=fake_sync
+            ),
+            mock.patch.object(compass_update, "update_compass_markdown"),
         ):
             rc = compass_update.main()
 
@@ -853,7 +955,16 @@ def test_main_refetches_payload_after_sync_creates_commits() -> None:
     old_payload = {"dimensions": []}
     new_payload = {
         "dimensions": [
-            {"dimension": "mind", "goals": [{"goal_tag": "#sg-x", "goal_title": "X", "next_step_text": "fresh step"}]}
+            {
+                "dimension": "mind",
+                "goals": [
+                    {
+                        "goal_tag": "#sg-x",
+                        "goal_title": "X",
+                        "next_step_text": "fresh step",
+                    }
+                ],
+            }
         ]
     }
     fetches = iter([old_payload, new_payload])
@@ -861,14 +972,23 @@ def test_main_refetches_payload_after_sync_creates_commits() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
-        args = types.SimpleNamespace(command="compass", compass_path=str(path), no_sync_completed=False)
+        args = types.SimpleNamespace(
+            command="compass", compass_path=str(path), no_sync_completed=False
+        )
 
-        with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
-            compass_update, "fetch_platform_shared_goals", side_effect=lambda: next(fetches)
-        ), mock.patch.object(compass_update, "sync_compass_tasks", return_value=1), mock.patch.object(
-            compass_update,
-            "update_compass_markdown",
-            side_effect=lambda payload, p, **kw: rendered.append(payload),
+        with (
+            mock.patch.object(compass_update, "parse_args", return_value=args),
+            mock.patch.object(
+                compass_update,
+                "fetch_platform_shared_goals",
+                side_effect=lambda: next(fetches),
+            ),
+            mock.patch.object(compass_update, "sync_compass_tasks", return_value=1),
+            mock.patch.object(
+                compass_update,
+                "update_compass_markdown",
+                side_effect=lambda payload, p, **kw: rendered.append(payload),
+            ),
         ):
             rc = compass_update.main()
 
@@ -884,18 +1004,25 @@ def test_main_skips_refetch_when_sync_creates_no_commits() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_WITH_USER_LINE, encoding="utf-8")
-        args = types.SimpleNamespace(command="compass", compass_path=str(path), no_sync_completed=False)
+        args = types.SimpleNamespace(
+            command="compass", compass_path=str(path), no_sync_completed=False
+        )
 
         def fake_fetch() -> dict:
             fetch_count.append(1)
             return the_payload
 
-        with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
-            compass_update, "fetch_platform_shared_goals", side_effect=fake_fetch
-        ), mock.patch.object(compass_update, "sync_compass_tasks", return_value=0), mock.patch.object(
-            compass_update,
-            "update_compass_markdown",
-            side_effect=lambda payload, p, **kw: rendered.append(payload),
+        with (
+            mock.patch.object(compass_update, "parse_args", return_value=args),
+            mock.patch.object(
+                compass_update, "fetch_platform_shared_goals", side_effect=fake_fetch
+            ),
+            mock.patch.object(compass_update, "sync_compass_tasks", return_value=0),
+            mock.patch.object(
+                compass_update,
+                "update_compass_markdown",
+                side_effect=lambda payload, p, **kw: rendered.append(payload),
+            ),
         ):
             rc = compass_update.main()
 
@@ -911,7 +1038,9 @@ def test_parse_strips_bold_markers_from_goal_title() -> None:
     assert parsed[0]["goal_title"] == "Photo"
 
 
-def test_env_file_option_loads_workplace_env_before_fetch(monkeypatch, tmp_path) -> None:
+def test_env_file_option_loads_workplace_env_before_fetch(
+    monkeypatch, tmp_path
+) -> None:
     """`--env-file` must feed the platform fetch: the vault-side flow runs in
     shells whose environment lacks the workplace .env, and fetch_platform falls
     back to the Hermes .env, which does not carry Shared Goals keys."""
@@ -942,7 +1071,9 @@ def test_env_file_option_loads_workplace_env_before_fetch(monkeypatch, tmp_path)
 
     monkeypatch.setattr(compass_update, "parse_args", lambda: args)
     monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", fake_fetch)
-    monkeypatch.setattr(compass_update, "update_compass_markdown", lambda payload, path: None)
+    monkeypatch.setattr(
+        compass_update, "update_compass_markdown", lambda payload, path: None
+    )
 
     assert compass_update.main() == 0
     assert captured == {"url": "http://probe.example", "key": "probe-key"}
@@ -988,7 +1119,11 @@ def test_parse_accepts_plain_dash_lines_as_tasks() -> None:
         "  - another plain line\n"
     )
     assert len(parsed) == 1
-    assert parsed[0]["incomplete"] == ["checkbox task", "plain task without checkbox", "another plain line"]
+    assert parsed[0]["incomplete"] == [
+        "checkbox task",
+        "plain task without checkbox",
+        "another plain line",
+    ]
     assert parsed[0]["completed"] == []
 
 
@@ -1010,9 +1145,16 @@ def test_parse_ends_goal_block_at_headings() -> None:
 
 
 def test_main_keeps_none_payload_error_path() -> None:
-    args = types.SimpleNamespace(command="compass", compass_path="/nonexistent/Compass.md", no_sync_completed=True)
-    with mock.patch.object(compass_update, "parse_args", return_value=args), mock.patch.object(
-        compass_update, "fetch_platform_shared_goals", return_value=None
+    args = types.SimpleNamespace(
+        command="compass",
+        compass_path="/nonexistent/Compass.md",
+        no_sync_completed=True,
+    )
+    with (
+        mock.patch.object(compass_update, "parse_args", return_value=args),
+        mock.patch.object(
+            compass_update, "fetch_platform_shared_goals", return_value=None
+        ),
     ):
         rc = compass_update.main()
     assert rc == 1
@@ -1044,9 +1186,11 @@ def test_planning_commit_sends_planning_kind_and_minutes_default_one() -> None:
         # blank answer -> default must win
         ui.minutes_answer = _NO_ANSWER
 
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
-            sg, "create_commit"
-        ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
+        with (
+            mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
+            mock.patch.object(sg, "create_commit") as create,
+            mock.patch.object(sg.sys.stdin, "isatty", lambda: True),
+        ):
             created = sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
         assert created == 1
@@ -1071,9 +1215,11 @@ def test_completed_commit_sends_report_kind_and_minutes_prompt_default_none() ->
         ui = FakeUI(answers=answers, console=FakeConsole())
         ui.minutes_answer = _NO_ANSWER
 
-        with mock.patch.object(sg, "fetch_active_contracts", return_value=contracts), mock.patch.object(
-            sg, "create_commit"
-        ) as create, mock.patch.object(sg.sys.stdin, "isatty", lambda: True):
+        with (
+            mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
+            mock.patch.object(sg, "create_commit") as create,
+            mock.patch.object(sg.sys.stdin, "isatty", lambda: True),
+        ):
             created = sg.sync_compass_tasks(path, COMPLETED_CLEAN_PAYLOAD, ui)
 
         assert created == 1
@@ -1168,8 +1314,14 @@ def test_rich_ui_optional_minutes_blank_resolves_to_default() -> None:
         return
     with mock.patch.object(builtins, "input", lambda prompt="": ""):
         with contextlib.redirect_stdout(io.StringIO()):
-            assert compass_update.RichUI(console).optional_minutes("Finance", default=1) == 1
+            assert (
+                compass_update.RichUI(console).optional_minutes("Finance", default=1)
+                == 1
+            )
             assert compass_update.RichUI(console).optional_minutes("Finance") is None
     with mock.patch.object(builtins, "input", lambda prompt="": "7"):
         with contextlib.redirect_stdout(io.StringIO()):
-            assert compass_update.RichUI(console).optional_minutes("Finance", default=1) == 7
+            assert (
+                compass_update.RichUI(console).optional_minutes("Finance", default=1)
+                == 7
+            )

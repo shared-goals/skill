@@ -15,11 +15,17 @@ from compass.models import DIMENSIONS
 DEFAULT_MAX_TOKENS = 4096
 DEFAULT_ATTEMPTS = 3
 RETRY_BACKOFF_SECONDS = 10.0
-TRANSIENT_ERRORS = (openai.APIConnectionError, openai.RateLimitError, openai.InternalServerError)
+TRANSIENT_ERRORS = (
+    openai.APIConnectionError,
+    openai.RateLimitError,
+    openai.InternalServerError,
+)
 
 LINE_CONTEXT_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "properties": {name: {"type": "string"} for name in ("title", "url", "body", "signal")},
+    "properties": {
+        name: {"type": "string"} for name in ("title", "url", "body", "signal")
+    },
     "required": ["title", "url", "body", "signal"],
     "additionalProperties": False,
 }
@@ -52,7 +58,9 @@ class Endpoint:
     model: str
 
 
-def resolve_endpoint(config: Mapping[str, Any], provider: str, model: str) -> Endpoint | None:
+def resolve_endpoint(
+    config: Mapping[str, Any], provider: str, model: str
+) -> Endpoint | None:
     """Endpoint for a `custom:<name>` provider from Hermes `providers`; None for other providers."""
     if not provider.startswith("custom:"):
         return None
@@ -103,7 +111,10 @@ def complete(
         "extra_body": {"chat_template_kwargs": {"enable_thinking": False}},
     }
     if schema is not None:
-        kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "response", "schema": schema}}
+        kwargs["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "response", "schema": schema},
+        }
 
     for attempt in range(1, attempts):
         try:
@@ -112,7 +123,9 @@ def complete(
             raise
         except TRANSIENT_ERRORS as exc:
             delay = RETRY_BACKOFF_SECONDS * attempt
-            log(f"LLM transient error (attempt {attempt}/{attempts}): {exc!r}; retrying in {delay:.0f}s")
+            log(
+                f"LLM transient error (attempt {attempt}/{attempts}): {exc!r}; retrying in {delay:.0f}s"
+            )
             sleep(delay)
     return _content(client.chat.completions.create(**kwargs), max_tokens, log)
 

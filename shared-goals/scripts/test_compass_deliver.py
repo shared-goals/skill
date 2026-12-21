@@ -30,8 +30,15 @@ def test_delivers_each_area_then_status_with_pacing() -> None:
         deliver.deliver_area_messages(messages)
 
     sent = [call.args[0][-1] for call in run.call_args_list]
-    assert sent == ["Calendar content", "Mail content", "Daily Compass sent 2/2 area messages: Calendar, Mail"]
-    assert all(call.args[0][:5] == ["/hermes", "send", "--to", "telegram", "--quiet"] for call in run.call_args_list)
+    assert sent == [
+        "Calendar content",
+        "Mail content",
+        "Daily Compass sent 2/2 area messages: Calendar, Mail",
+    ]
+    assert all(
+        call.args[0][:5] == ["/hermes", "send", "--to", "telegram", "--quiet"]
+        for call in run.call_args_list
+    )
     assert sleep.call_args_list == [mock.call(deliver.SEND_INTERVAL_SECONDS)] * 2
 
 
@@ -44,7 +51,9 @@ def test_failed_send_continues_and_errors_reach_status() -> None:
         mock.patch.object(deliver.subprocess, "run", side_effect=side_effect) as run,
         mock.patch.object(deliver.time, "sleep"),
     ):
-        deliver.deliver_area_messages([("Calendar", "Calendar content"), ("Mail", "Mail content")])
+        deliver.deliver_area_messages(
+            [("Calendar", "Calendar content"), ("Mail", "Mail content")]
+        )
 
     sent = [call.args[0][-1] for call in run.call_args_list]
     assert sent == [
@@ -74,8 +83,13 @@ def test_oversized_area_is_clamped_and_delivered_with_note_in_status() -> None:
 
 def test_status_message_is_clamped_when_errors_pile_up() -> None:
     failures = [(f"Area{i}", f"body{i}") for i in range(120)]
+
     def side_effect(argv, **kwargs):
-        return _run_ok() if argv[-1].startswith("Daily Compass sent") else _run_fail("bot blocked")
+        return (
+            _run_ok()
+            if argv[-1].startswith("Daily Compass sent")
+            else _run_fail("bot blocked")
+        )
 
     with (
         mock.patch.object(deliver, "hermes_executable", return_value="/hermes"),
@@ -95,6 +109,9 @@ def test_status_message_is_clamped_when_errors_pile_up() -> None:
     [([], "no area messages")],
 )
 def test_rejects_empty_messages_before_sending(messages, error) -> None:
-    with mock.patch.object(deliver.subprocess, "run") as run, pytest.raises(ValueError, match=error):
+    with (
+        mock.patch.object(deliver.subprocess, "run") as run,
+        pytest.raises(ValueError, match=error),
+    ):
         deliver.deliver_area_messages(messages)
     run.assert_not_called()

@@ -46,7 +46,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from env_file import load_env_file, upsert_env_value  # noqa: E402
+from env_file import load_env_file, upsert_env_value
 
 API_URL_KEY = "SHARED_GOALS_API_BASE_URL"
 AGENT_KEY_ID_KEY = "SHARED_GOALS_AGENT_KEY_ID"
@@ -125,7 +125,9 @@ def missing_keys(values: dict[str, str]) -> list[str]:
     return [key for key in REQUIRED_KEYS if not values.get(key)]
 
 
-def collect_answers(values: dict[str, str], *, ask: Ask | None = None) -> dict[str, str]:
+def collect_answers(
+    values: dict[str, str], *, ask: Ask | None = None
+) -> dict[str, str]:
     """Ask for every required key that is missing; keep the ones already set.
 
     Returns the complete set (existing values included), so the caller can install
@@ -199,8 +201,16 @@ def install_terminal_profile(
     script = Path(__file__).resolve().parent / "terminal_profile.py"
     if not script.is_file():
         raise OnboardingError(f"script not found: {script}")
-    cmd = [sys.executable, str(script), "--vault", vault, "--command", command,
-           "--name", name]
+    cmd = [
+        sys.executable,
+        str(script),
+        "--vault",
+        vault,
+        "--command",
+        command,
+        "--name",
+        name,
+    ]
     # One invocation, either the real one (output captured) or the test's stand-in
     # (which reports what the script would have printed). Never both, and never a
     # second run just to ask what the first one said.
@@ -299,29 +309,49 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         prog="setup-shared-goals.py",
         description="Configure the Shared Goals integration (.env + vault profile).",
     )
-    parser.add_argument("--env-file", default=None,
-                      help="workplace .env to read and write (required)")
-    parser.add_argument("--workplace", default=".",
-                      help="workplace repo root the vault profile will call make in")
-    parser.add_argument("--profile-name", default="Shared Goals",
-                      help="Terminal profile name (default: Shared Goals)")
-    parser.add_argument("--shell-rc", default=str(Path.home() / ".zshrc"),
-                      help="Shell rc file for the `sg` command (default: ~/.zshrc)")
-    parser.add_argument("--no-profile", action="store_true",
-                      help="write .env only; do not touch the vault")
-    parser.add_argument("--default", dest="defaults", action="append", default=[],
-                      metavar="KEY=VALUE",
-                      help="accept this value for KEY instead of asking it; repeat "
-                           "the flag, or set SETUP_SHARED_GOALS_DEFAULTS to a "
-                           "comma-separated list. For scripted probes only: an "
-                           "interactive user is always asked.")
+    parser.add_argument(
+        "--env-file", default=None, help="workplace .env to read and write (required)"
+    )
+    parser.add_argument(
+        "--workplace",
+        default=".",
+        help="workplace repo root the vault profile will call make in",
+    )
+    parser.add_argument(
+        "--profile-name",
+        default="Shared Goals",
+        help="Terminal profile name (default: Shared Goals)",
+    )
+    parser.add_argument(
+        "--shell-rc",
+        default=str(Path.home() / ".zshrc"),
+        help="Shell rc file for the `sg` command (default: ~/.zshrc)",
+    )
+    parser.add_argument(
+        "--no-profile",
+        action="store_true",
+        help="write .env only; do not touch the vault",
+    )
+    parser.add_argument(
+        "--default",
+        dest="defaults",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="accept this value for KEY instead of asking it; repeat "
+        "the flag, or set SETUP_SHARED_GOALS_DEFAULTS to a "
+        "comma-separated list. For scripted probes only: an "
+        "interactive user is always asked.",
+    )
     return parser.parse_args(argv)
 
 
 def _default_answers(args: argparse.Namespace) -> dict[str, str]:
     defaults: dict[str, str] = {}
     items = list(args.defaults or [])
-    items += [x for x in os.environ.get("SETUP_SHARED_GOALS_DEFAULTS", "").split(",") if x]
+    items += [
+        x for x in os.environ.get("SETUP_SHARED_GOALS_DEFAULTS", "").split(",") if x
+    ]
     for item in items:
         key, sep, value = item.partition("=")
         if sep and key.strip() in REQUIRED_KEYS and value.strip():
@@ -329,9 +359,13 @@ def _default_answers(args: argparse.Namespace) -> dict[str, str]:
     return defaults
 
 
-def run(args: argparse.Namespace, *, ask: Ask | None = None,
-        runner: Callable[..., object] | None = None,
-        isatty: bool | None = None) -> int:
+def run(
+    args: argparse.Namespace,
+    *,
+    ask: Ask | None = None,
+    runner: Callable[..., object] | None = None,
+    isatty: bool | None = None,
+) -> int:
     """The flow itself; `ask`/`runner`/`isatty` are the seams tests use."""
     say = print
     env_path = Path(str(args.env_file))
@@ -349,8 +383,10 @@ def run(args: argparse.Namespace, *, ask: Ask | None = None,
 
     tty = sys.stdin.isatty() if isatty is None else isatty
     if not tty:
-        say(f"  skip  Shared Goals integration is not configured ({env_path}) "
-            "and stdin is not a terminal")
+        say(
+            f"  skip  Shared Goals integration is not configured ({env_path}) "
+            "and stdin is not a terminal"
+        )
         say(f"        missing: {', '.join(gaps)}")
         return EXIT_OK
 
@@ -382,11 +418,15 @@ def _offer_alias(args: argparse.Namespace, *, ask: Ask | None = None, say=print)
     every setup so that a configured install can still gain the
     command without re-running the full onboarding."""
     try:
-        alias = ensure_shell_alias(args.shell_rc, str(Path(args.workplace).resolve()), ask=ask)
+        alias = ensure_shell_alias(
+            args.shell_rc, str(Path(args.workplace).resolve()), ask=ask
+        )
     except Declined:
         alias = "declined"
     if alias == "added":
-        say(f"  ok    `sg` command added to {args.shell_rc} (restart your shell or `source` it)")
+        say(
+            f"  ok    `sg` command added to {args.shell_rc} (restart your shell or `source` it)"
+        )
     elif alias == "foreign":
         say("  warn  a foreign `sg` command already exists — left untouched")
     elif alias == "present":
@@ -399,8 +439,14 @@ def _consent(*, ask: Ask | None = None) -> bool:
     return answer in ("y", "yes")
 
 
-def _install_profile(args: argparse.Namespace, answers: dict[str, str],
-                    env_path: Path, *, runner=None, say=print) -> int:
+def _install_profile(
+    args: argparse.Namespace,
+    answers: dict[str, str],
+    env_path: Path,
+    *,
+    runner=None,
+    say=print,
+) -> int:
     if args.no_profile:
         return EXIT_OK
     vault = expand_home(answers.get(VAULT_PATH_KEY, ""))
@@ -411,29 +457,39 @@ def _install_profile(args: argparse.Namespace, answers: dict[str, str],
         say(f"  skip  vault directory not found: {vault}")
         return EXIT_OK
     try:
-        written = install_terminal_profile(vault, profile_command(Path(args.workplace)),
-                                          args.profile_name, runner=runner)
+        written = install_terminal_profile(
+            vault,
+            profile_command(Path(args.workplace)),
+            args.profile_name,
+            runner=runner,
+        )
     except OnboardingError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_FAILED
     if written:
-        say(f"  ok    terminal profile '{args.profile_name}' -> {vault} "
-            "(takes effect after an Obsidian restart)")
+        say(
+            f"  ok    terminal profile '{args.profile_name}' -> {vault} "
+            "(takes effect after an Obsidian restart)"
+        )
     else:
         # The vault is real and configured; only the Terminal plugin is missing, so
         # the integration is complete except for the launcher. Not a failure: the
         # user installs a plugin in Obsidian, and a loud error here would read as
         # "your vault is broken".
-        say(f"  skip  Terminal plugin not installed in {vault} — profile not written "
-            "(install it in Obsidian: Settings → Community plugins → Terminal)")
+        say(
+            f"  skip  Terminal plugin not installed in {vault} — profile not written "
+            "(install it in Obsidian: Settings → Community plugins → Terminal)"
+        )
     return EXIT_OK
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else list(argv))
     if not args.env_file:
-        print("ERROR: --env-file is required (the workplace .env to configure)",
-              file=sys.stderr)
+        print(
+            "ERROR: --env-file is required (the workplace .env to configure)",
+            file=sys.stderr,
+        )
         return EXIT_FAILED
     return run(args)
 

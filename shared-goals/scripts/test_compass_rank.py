@@ -19,17 +19,28 @@ FALLBACK = ["faith", "will", "feeling", "mind"]
 
 def test_platform_order_wins() -> None:
     payload = {"dimension_order": ["feeling", "faith", "will", "mind"]}
-    assert dimension_order(payload, FALLBACK) == (["feeling", "faith", "will", "mind"], True)
+    assert dimension_order(payload, FALLBACK) == (
+        ["feeling", "faith", "will", "mind"],
+        True,
+    )
 
 
 def test_partial_platform_order_is_completed_from_fallback() -> None:
     payload = {"dimension_order": ["Mind", "luck", "mind"]}
-    assert dimension_order(payload, ["will", "faith"]) == (["mind", "will", "faith", "feeling"], True)
+    assert dimension_order(payload, ["will", "faith"]) == (
+        ["mind", "will", "faith", "feeling"],
+        True,
+    )
 
 
-@pytest.mark.parametrize("payload", [None, {}, {"dimension_order": []}, {"dimension_order": ["luck"]}, []])
+@pytest.mark.parametrize(
+    "payload", [None, {}, {"dimension_order": []}, {"dimension_order": ["luck"]}, []]
+)
 def test_missing_platform_order_uses_fallback_and_is_flagged(payload) -> None:
-    assert dimension_order(payload, ["mind", "bogus", "faith"]) == (["mind", "faith", "will", "feeling"], False)
+    assert dimension_order(payload, ["mind", "bogus", "faith"]) == (
+        ["mind", "faith", "will", "feeling"],
+        False,
+    )
 
 
 def test_hungriest_line_is_first_platform_line() -> None:

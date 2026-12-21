@@ -1,4 +1,5 @@
 """Test a synthetic boundary, or pass --boundary-script PATH to test one reviewed local script."""
+
 from __future__ import annotations
 
 import ast
@@ -12,12 +13,12 @@ import pytest
 from pydantic import ValidationError
 
 from compass.models import BoundaryPayload
-
 from daily_compass_shared import (
     BOUNDARY_SCRIPT_TIMEOUT_SECONDS,
-    SCRIPT_DIR as SHARED_GOALS_SCRIPTS_DIR,
     parse_json_object,
 )
+from daily_compass_shared import SCRIPT_DIR as SHARED_GOALS_SCRIPTS_DIR
+
 
 @pytest.fixture
 def script(request, tmp_path):
@@ -27,7 +28,9 @@ def script(request, tmp_path):
         if not path.is_file():
             pytest.fail("selected boundary script does not exist", pytrace=False)
         return path
-    sample = json.loads((SHARED_GOALS_SCRIPTS_DIR / "fixtures/boundary_payloads.json").read_text())
+    sample = json.loads(
+        (SHARED_GOALS_SCRIPTS_DIR / "fixtures/boundary_payloads.json").read_text()
+    )
     path = tmp_path / "daily-example-status.py"
     path.write_text(f"print({json.dumps(sample['valid']['ok'])!r})\n", encoding="utf-8")
     return path
@@ -56,7 +59,9 @@ def _stripped_env(home: Path) -> dict[str, str]:
 def run_boundary(script: Path, env: dict[str, str]) -> tuple[int, str, str]:
     child_env = dict(env)
     pythonpath = os.pathsep.join(
-        part for part in (str(SHARED_GOALS_SCRIPTS_DIR), child_env.get("PYTHONPATH", "")) if part
+        part
+        for part in (str(SHARED_GOALS_SCRIPTS_DIR), child_env.get("PYTHONPATH", ""))
+        if part
     )
     child_env["PYTHONPATH"] = pythonpath
     proc = subprocess.run(
@@ -80,15 +85,23 @@ def validate_output(rc: int, output: str) -> None:
         payload = BoundaryPayload.model_validate(data)
     except ValidationError:
         pytest.fail("boundary payload does not match schema", pytrace=False)
-    if not payload.lines or any(not line.title or not line.body.strip() for line in payload.lines):
-        pytest.fail("each boundary needs a line with a title and non-empty body", pytrace=False)
-    if payload.reason == "not_implemented" and not any(
-        "not implemented" in line.body.lower() or "tbd" in line.body.lower() for line in payload.lines
+    if not payload.lines or any(
+        not line.title or not line.body.strip() for line in payload.lines
     ):
-        pytest.fail("stub boundary must explain that it is not implemented", pytrace=False)
+        pytest.fail(
+            "each boundary needs a line with a title and non-empty body", pytrace=False
+        )
+    if payload.reason == "not_implemented" and not any(
+        "not implemented" in line.body.lower() or "tbd" in line.body.lower()
+        for line in payload.lines
+    ):
+        pytest.fail(
+            "stub boundary must explain that it is not implemented", pytrace=False
+        )
 
 
 # --- Contract: valid payload in the normal environment -----------------------
+
 
 def test_payload_valid_normal_env(script):
     rc, out, _ = run_boundary(script, _base_env())
@@ -97,6 +110,7 @@ def test_payload_valid_normal_env(script):
 
 # --- UV hygiene: nested-uv env must not break the boundary -------------------
 
+
 def test_payload_valid_under_uv_env(script):
     rc, out, _ = run_boundary(script, _uv_env())
     validate_output(rc, out)
@@ -104,12 +118,14 @@ def test_payload_valid_under_uv_env(script):
 
 # --- Degradation: no credentials -> valid payload with error lines, exit 0 ---
 
+
 def test_payload_valid_without_credentials(script, tmp_path):
     rc, out, _ = run_boundary(script, _stripped_env(tmp_path))
     validate_output(rc, out)
 
 
 # --- Static hygiene: timeouts everywhere, no bare ssh ------------------------
+
 
 def _walk_calls(tree: ast.AST) -> list[ast.Call]:
     return [node for node in ast.walk(tree) if isinstance(node, ast.Call)]
@@ -145,9 +161,11 @@ def test_urlopen_calls_have_timeout(script):
     for call in _walk_calls(tree):
         if _call_name(call) in {"urlopen", "open"} and not _kw(call, "timeout"):
             # urllib opener.open(...) / urlopen(...) need explicit timeout
-            if isinstance(call.func, ast.Attribute) and call.func.attr == "open":
-                offenders.append(call.lineno)
-            elif _call_name(call) == "urlopen":
+            if (
+                isinstance(call.func, ast.Attribute)
+                and call.func.attr == "open"
+                or _call_name(call) == "urlopen"
+            ):
                 offenders.append(call.lineno)
     assert not offenders, f"urlopen/open without timeout at lines {offenders}"
 
@@ -166,4 +184,7 @@ def test_no_bare_ssh_subprocess(script):
                 first = arg.elts[0] if arg.elts else None
                 if isinstance(first, ast.Constant) and first.value == "ssh":
                     if "BatchMode" not in ast.unparse(call):
-                        pytest.fail(f"SSH without BatchMode at line {call.lineno}", pytrace=False)
+                        pytest.fail(
+                            f"SSH without BatchMode at line {call.lineno}",
+                            pytrace=False,
+                        )

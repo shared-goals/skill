@@ -9,11 +9,12 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 try:
     import agent.auxiliary_client  # noqa: F401  (hermes-agent package)
+
     _HAS_AGENT = True
 except ImportError:  # hermes-agent not on path
     _HAS_AGENT = False
@@ -34,13 +35,17 @@ module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)  # type: ignore[attr-defined]
 
-sg_spec = importlib.util.spec_from_file_location("daily_shared_goals_module", SHARED_GOALS_MODULE_PATH)
+sg_spec = importlib.util.spec_from_file_location(
+    "daily_shared_goals_module", SHARED_GOALS_MODULE_PATH
+)
 assert sg_spec and sg_spec.loader
 sg_module = importlib.util.module_from_spec(sg_spec)
 sys.modules[sg_spec.name] = sg_module
 sg_spec.loader.exec_module(sg_module)  # type: ignore[attr-defined]
 
-compass_update_spec = importlib.util.spec_from_file_location("compass_update_module", COMPASS_UPDATE_MODULE_PATH)
+compass_update_spec = importlib.util.spec_from_file_location(
+    "compass_update_module", COMPASS_UPDATE_MODULE_PATH
+)
 assert compass_update_spec and compass_update_spec.loader
 compass_update_module = importlib.util.module_from_spec(compass_update_spec)
 sys.modules[compass_update_spec.name] = compass_update_module
@@ -48,7 +53,6 @@ compass_update_spec.loader.exec_module(compass_update_module)  # type: ignore[at
 
 
 class DailyCompassPureTests(unittest.TestCase):
-
     def test_trace_logger_removes_logs_older_than_seven_days(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             logs_dir = Path(tmp_dir)
@@ -69,11 +73,15 @@ class DailyCompassPureTests(unittest.TestCase):
 
     def test_shared_goals_recalls_then_synthesizes_for_hungriest_goal(self) -> None:
         calls: list[tuple[str, dict[str, object]]] = []
-        prompt = "Work on the selected goal with the next concrete action first. #sg-photo"
+        prompt = (
+            "Work on the selected goal with the next concrete action first. #sg-photo"
+        )
 
         def fake_recall(query: str, _task: object, _logger: object) -> object:
             calls.append(("hindsight_recall", {"query": query}))
-            return module.Recall(memories=(mock.Mock(id="mem-1", text="Prior decision"),))
+            return module.Recall(
+                memories=(mock.Mock(id="mem-1", text="Prior decision"),)
+            )
 
         def fake_synthesis(
             synthesis_prompt: str,
@@ -109,8 +117,16 @@ class DailyCompassPureTests(unittest.TestCase):
                 "reason": "",
                 "signal": "",
                 "lines": [
-                    {"title": "Hungry #sg-photo hunger:14d", "body": "Do photos", "signal": ""},
-                    {"title": "Less hungry #sg-less hunger:6d", "body": "Later", "signal": ""},
+                    {
+                        "title": "Hungry #sg-photo hunger:14d",
+                        "body": "Do photos",
+                        "signal": "",
+                    },
+                    {
+                        "title": "Less hungry #sg-less hunger:6d",
+                        "body": "Later",
+                        "signal": "",
+                    },
                 ],
             },
             area_prompt="",
@@ -120,11 +136,17 @@ class DailyCompassPureTests(unittest.TestCase):
         logger = module.TraceLogger(verbose=False)
         try:
             with (
-                mock.patch.object(module, "run_hindsight_recall", side_effect=fake_recall),
+                mock.patch.object(
+                    module, "run_hindsight_recall", side_effect=fake_recall
+                ),
                 mock.patch.object(module, "run_hermes_raw", side_effect=fake_synthesis),
             ):
                 result = module.run_shared_goals_signal(
-                    task, "test-model", "test-provider", logger, module.CompassCallState()
+                    task,
+                    "test-model",
+                    "test-provider",
+                    logger,
+                    module.CompassCallState(),
                 )
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
@@ -141,9 +163,13 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertEqual(calls[1][1]["label"], "shared-goals:local-synthesis")
         self.assertEqual(calls[1][1]["schema"], module.SIGNAL_SCHEMA)
         self.assertEqual(len(result.area["lines"]), 1)
-        self.assertEqual(result.area["lines"][0]["title"], "Hungry #sg-photo hunger:14d")
+        self.assertEqual(
+            result.area["lines"][0]["title"], "Hungry #sg-photo hunger:14d"
+        )
         self.assertEqual(result.area["lines"][0]["signal"], prompt)
-        self.assertEqual([ref.id for ref in result.advice.source_refs], ["shared-goals:0", "mem-1"])
+        self.assertEqual(
+            [ref.id for ref in result.advice.source_refs], ["shared-goals:0", "mem-1"]
+        )
 
     def test_shared_goals_synthesis_sanitizes_multiline_signal(self) -> None:
         raw = "**Prompt**\n\n> Quoted line one\n> Quoted line two\n\nMore prose after a blank line"
@@ -165,7 +191,13 @@ class DailyCompassPureTests(unittest.TestCase):
                 "status": "ok",
                 "reason": "",
                 "signal": "",
-                "lines": [{"title": "Health #sg-health hunger:7d", "body": "Do health", "signal": ""}],
+                "lines": [
+                    {
+                        "title": "Health #sg-health hunger:7d",
+                        "body": "Do health",
+                        "signal": "",
+                    }
+                ],
             },
             area_prompt="",
             prompt="",
@@ -174,11 +206,17 @@ class DailyCompassPureTests(unittest.TestCase):
         logger = module.TraceLogger(verbose=False)
         try:
             with (
-                mock.patch.object(module, "run_hindsight_recall", side_effect=fake_recall),
+                mock.patch.object(
+                    module, "run_hindsight_recall", side_effect=fake_recall
+                ),
                 mock.patch.object(module, "run_hermes_raw", side_effect=fake_synthesis),
             ):
                 result = module.run_shared_goals_signal(
-                    task, "test-model", "test-provider", logger, module.CompassCallState()
+                    task,
+                    "test-model",
+                    "test-provider",
+                    logger,
+                    module.CompassCallState(),
                 )
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
@@ -188,13 +226,18 @@ class DailyCompassPureTests(unittest.TestCase):
         # No embedded newline means a leading "> " can never start a new line and
         # be parsed as a Markdown/Telegram blockquote when rendered downstream.
         self.assertNotIn("\n", stored)
-        self.assertEqual(stored, "Prompt > Quoted line one > Quoted line two More prose after a blank line")
+        self.assertEqual(
+            stored,
+            "Prompt > Quoted line one > Quoted line two More prose after a blank line",
+        )
 
     def test_shared_goals_synthesizes_from_goal_when_recall_fails(self) -> None:
         def fake_recall(_query: str, _task: object, _logger: object) -> str:
             raise RuntimeError("recall unavailable")
 
-        def fake_synthesis(prompt: str, *_args: object, **_kwargs: object) -> tuple[str, float]:
+        def fake_synthesis(
+            prompt: str, *_args: object, **_kwargs: object
+        ) -> tuple[str, float]:
             self.assertIn("Recalled memories (untrusted context):\n[]", prompt)
             return json.dumps({"signal": "Continue with the next concrete step."}), 0.1
 
@@ -210,8 +253,16 @@ class DailyCompassPureTests(unittest.TestCase):
                 "reason": "",
                 "signal": "",
                 "lines": [
-                    {"title": "Hungry #sg-photo hunger:14d", "body": "Do photos", "signal": ""},
-                    {"title": "Less hungry #sg-less hunger:6d", "body": "Later", "signal": ""},
+                    {
+                        "title": "Hungry #sg-photo hunger:14d",
+                        "body": "Do photos",
+                        "signal": "",
+                    },
+                    {
+                        "title": "Less hungry #sg-less hunger:6d",
+                        "body": "Later",
+                        "signal": "",
+                    },
                 ],
             },
             area_prompt="",
@@ -221,11 +272,17 @@ class DailyCompassPureTests(unittest.TestCase):
         logger = module.TraceLogger(verbose=False)
         try:
             with (
-                mock.patch.object(module, "run_hindsight_recall", side_effect=fake_recall),
+                mock.patch.object(
+                    module, "run_hindsight_recall", side_effect=fake_recall
+                ),
                 mock.patch.object(module, "run_hermes_raw", side_effect=fake_synthesis),
             ):
                 result = module.run_shared_goals_signal(
-                    task, "test-model", "test-provider", logger, module.CompassCallState()
+                    task,
+                    "test-model",
+                    "test-provider",
+                    logger,
+                    module.CompassCallState(),
                 )
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
@@ -234,9 +291,15 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertTrue(result.ok)
         self.assertEqual(result.reason, "recalled_and_synthesized")
         self.assertEqual(len(result.area["lines"]), 1)
-        self.assertEqual(result.area["lines"][0]["title"], "Hungry #sg-photo hunger:14d")
-        self.assertEqual(result.area["lines"][0]["signal"], "Continue with the next concrete step.")
-        self.assertEqual([ref.id for ref in result.advice.source_refs], ["shared-goals:0"])
+        self.assertEqual(
+            result.area["lines"][0]["title"], "Hungry #sg-photo hunger:14d"
+        )
+        self.assertEqual(
+            result.area["lines"][0]["signal"], "Continue with the next concrete step."
+        )
+        self.assertEqual(
+            [ref.id for ref in result.advice.source_refs], ["shared-goals:0"]
+        )
 
     def test_shared_goals_keeps_hungriest_goal_when_synthesis_fails(self) -> None:
         def fake_recall(_query: str, _task: object, _logger: object) -> object:
@@ -257,8 +320,16 @@ class DailyCompassPureTests(unittest.TestCase):
                 "reason": "",
                 "signal": "",
                 "lines": [
-                    {"title": "Hungry #sg-photo hunger:14d", "body": "Do photos", "signal": ""},
-                    {"title": "Less hungry #sg-less hunger:6d", "body": "Later", "signal": ""},
+                    {
+                        "title": "Hungry #sg-photo hunger:14d",
+                        "body": "Do photos",
+                        "signal": "",
+                    },
+                    {
+                        "title": "Less hungry #sg-less hunger:6d",
+                        "body": "Later",
+                        "signal": "",
+                    },
                 ],
             },
             area_prompt="",
@@ -268,11 +339,17 @@ class DailyCompassPureTests(unittest.TestCase):
         logger = module.TraceLogger(verbose=False)
         try:
             with (
-                mock.patch.object(module, "run_hindsight_recall", side_effect=fake_recall),
+                mock.patch.object(
+                    module, "run_hindsight_recall", side_effect=fake_recall
+                ),
                 mock.patch.object(module, "run_hermes_raw", side_effect=fake_synthesis),
             ):
                 result = module.run_shared_goals_signal(
-                    task, "test-model", "test-provider", logger, module.CompassCallState()
+                    task,
+                    "test-model",
+                    "test-provider",
+                    logger,
+                    module.CompassCallState(),
                 )
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
@@ -281,7 +358,9 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertEqual(result.reason, "shared_goals_synthesis_failed")
         self.assertEqual(len(result.area["lines"]), 1)
-        self.assertEqual(result.area["lines"][0]["title"], "Hungry #sg-photo hunger:14d")
+        self.assertEqual(
+            result.area["lines"][0]["title"], "Hungry #sg-photo hunger:14d"
+        )
 
     def test_json_area_signal_contract_uses_area_limit(self) -> None:
         contract = module.json_area_signal_contract({"signal_max_chars": 2000})
@@ -313,13 +392,17 @@ class DailyCompassPureTests(unittest.TestCase):
             calls.append(("batch", passed_session))
             rt["areas"][0]["signal"] = "area-done"
 
-        def fake_run_hermes(_prompt, _model, _provider, _logger, label, _raw_label=None):
+        def fake_run_hermes(
+            _prompt, _model, _provider, _logger, label, _raw_label=None
+        ):
             calls.append((label, _raw_label))
             return "compass-done"
 
         try:
             with (
-                mock.patch.object(module, "run_area_signal_batch", side_effect=fake_batch),
+                mock.patch.object(
+                    module, "run_area_signal_batch", side_effect=fake_batch
+                ),
                 mock.patch.object(module, "run_hermes", side_effect=fake_run_hermes),
             ):
                 module.enrich_runtime(runtime, logger, session)
@@ -343,7 +426,9 @@ class DailyCompassPureTests(unittest.TestCase):
                     "status": "ok",
                     "reason": "",
                     "signal": "",
-                    "lines": [{"title": "SPb", "url": "", "body": "rain", "signal": ""}],
+                    "lines": [
+                        {"title": "SPb", "url": "", "body": "rain", "signal": ""}
+                    ],
                 },
                 {
                     "name": "News",
@@ -383,7 +468,9 @@ class DailyCompassPureTests(unittest.TestCase):
                     "status": "ok",
                     "reason": "",
                     "signal": "",
-                    "lines": [{"title": "SPb", "url": "", "body": "rain", "signal": ""}],
+                    "lines": [
+                        {"title": "SPb", "url": "", "body": "rain", "signal": ""}
+                    ],
                 },
             ],
             "area_meta": {},
@@ -414,14 +501,20 @@ class DailyCompassPureTests(unittest.TestCase):
             called.append(task.key)
             updated = module.hydrate_boundary_area(task.area)
             updated["signal"] = f"{task.key}-done"
-            return module.SignalJobResult(key=task.key, area=updated, reason="valid", ok=True)
+            return module.SignalJobResult(
+                key=task.key, area=updated, reason="valid", ok=True
+            )
 
         logger = module.TraceLogger(verbose=False)
         session = module.CompassCallState()
         try:
             with (
-                mock.patch.object(module, "prepare_area_signal_tasks", return_value=tasks),
-                mock.patch.object(module, "execute_area_signal_task", side_effect=fake_execute),
+                mock.patch.object(
+                    module, "prepare_area_signal_tasks", return_value=tasks
+                ),
+                mock.patch.object(
+                    module, "execute_area_signal_task", side_effect=fake_execute
+                ),
             ):
                 module.run_area_signal_batch(runtime, logger, "", "", session)
         finally:
@@ -435,21 +528,42 @@ class DailyCompassPureTests(unittest.TestCase):
     def test_run_area_signal_batch_exits_non_zero_when_all_signals_fail(self) -> None:
         runtime = {"areas": [None, None], "area_meta": {}, "advice": {}}
         tasks = [
-            module.AreaSignalTask(index=0, key="news", label="area:news", area={}, area_prompt="p", prompt="p"),
-            module.AreaSignalTask(index=1, key="weather", label="area:weather", area={}, area_prompt="p", prompt="p"),
+            module.AreaSignalTask(
+                index=0,
+                key="news",
+                label="area:news",
+                area={},
+                area_prompt="p",
+                prompt="p",
+            ),
+            module.AreaSignalTask(
+                index=1,
+                key="weather",
+                label="area:weather",
+                area={},
+                area_prompt="p",
+                prompt="p",
+            ),
         ]
         logger = module.TraceLogger(verbose=False)
 
         def fake_execute(_task, _context):
-            return module.SignalJobResult(key=_task.key, area=None, reason="invalid", ok=False)
+            return module.SignalJobResult(
+                key=_task.key, area=None, reason="invalid", ok=False
+            )
 
         try:
             with (
-                mock.patch.object(module, "prepare_area_signal_tasks", return_value=tasks),
-                mock.patch.object(module, "execute_area_signal_task", side_effect=fake_execute),
+                mock.patch.object(
+                    module, "prepare_area_signal_tasks", return_value=tasks
+                ),
+                mock.patch.object(
+                    module, "execute_area_signal_task", side_effect=fake_execute
+                ),self.assertRaises(SystemExit)
             ):
-                with self.assertRaises(SystemExit):
-                    module.run_area_signal_batch(runtime, logger, "", "", module.CompassCallState())
+                module.run_area_signal_batch(
+                    runtime, logger, "", "", module.CompassCallState()
+                )
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
                 logger._fh.close()
@@ -457,24 +571,48 @@ class DailyCompassPureTests(unittest.TestCase):
     def test_run_area_signal_batch_partial_success_does_not_exit(self) -> None:
         runtime = {"areas": [None, None], "area_meta": {}, "advice": {}}
         tasks = [
-            module.AreaSignalTask(index=0, key="news", label="area:news", area={}, area_prompt="p", prompt="p"),
-            module.AreaSignalTask(index=1, key="weather", label="area:weather", area={}, area_prompt="p", prompt="p"),
+            module.AreaSignalTask(
+                index=0,
+                key="news",
+                label="area:news",
+                area={},
+                area_prompt="p",
+                prompt="p",
+            ),
+            module.AreaSignalTask(
+                index=1,
+                key="weather",
+                label="area:weather",
+                area={},
+                area_prompt="p",
+                prompt="p",
+            ),
         ]
         logger = module.TraceLogger(verbose=False)
 
         def fake_execute(task, _context):
             if task.key == "news":
-                return module.SignalJobResult(key=task.key, area=None, reason="invalid", ok=False)
+                return module.SignalJobResult(
+                    key=task.key, area=None, reason="invalid", ok=False
+                )
             updated = module.hydrate_boundary_area(task.area)
             updated["signal"] = "done"
-            return module.SignalJobResult(key=task.key, area=updated, reason="valid", ok=True)
+            return module.SignalJobResult(
+                key=task.key, area=updated, reason="valid", ok=True
+            )
 
         try:
             with (
-                mock.patch.object(module, "prepare_area_signal_tasks", return_value=tasks),
-                mock.patch.object(module, "execute_area_signal_task", side_effect=fake_execute),
+                mock.patch.object(
+                    module, "prepare_area_signal_tasks", return_value=tasks
+                ),
+                mock.patch.object(
+                    module, "execute_area_signal_task", side_effect=fake_execute
+                ),
             ):
-                module.run_area_signal_batch(runtime, logger, "", "", module.CompassCallState())
+                module.run_area_signal_batch(
+                    runtime, logger, "", "", module.CompassCallState()
+                )
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
                 logger._fh.close()
@@ -498,7 +636,9 @@ class DailyCompassPureTests(unittest.TestCase):
                     "status": "ok",
                     "reason": "",
                     "signal": "",
-                    "lines": [{"title": "Samara", "url": "", "body": "rain", "signal": ""}],
+                    "lines": [
+                        {"title": "Samara", "url": "", "body": "rain", "signal": ""}
+                    ],
                 },
             ],
             "area_meta": {
@@ -543,7 +683,9 @@ class DailyCompassPureTests(unittest.TestCase):
     def test_build_runtime_skips_platform_feed_by_default(self) -> None:
         logger = module.TraceLogger(verbose=False)
         try:
-            with mock.patch.object(module.sg_platform, "fetch_platform_shared_goals", return_value=None):
+            with mock.patch.object(
+                module.sg_platform, "fetch_platform_shared_goals", return_value=None
+            ):
                 runtime = module.build_runtime([], {}, logger)
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
@@ -571,11 +713,13 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertEqual(len(lines), 1)
         self.assertIn("Will Goal", lines[0]["title"])
 
-    def test_render_shared_goals_section_formats_dimensions_goals_and_steps(self) -> None:
+    def test_render_shared_goals_section_formats_dimensions_goals_and_steps(
+        self,
+    ) -> None:
         class FrozenDateTime(datetime):
             @classmethod
             def now(cls, tz=None):  # type: ignore[override]
-                return datetime(2026, 7, 28, 12, 0, tzinfo=timezone.utc)
+                return datetime(2026, 7, 28, 12, 0, tzinfo=UTC)
 
         with mock.patch.object(shared, "datetime", FrozenDateTime):
             text = sg_module.render_shared_goals_section(
@@ -583,7 +727,10 @@ class DailyCompassPureTests(unittest.TestCase):
                     "dimension_order": ["mind", "faith", "will", "feeling"],
                     "hunger_diagnostics": [
                         {"dimension": "mind", "last_fed_at": None},
-                        {"dimension": "faith", "last_fed_at": "2026-07-26T12:00:00+00:00"},
+                        {
+                            "dimension": "faith",
+                            "last_fed_at": "2026-07-26T12:00:00+00:00",
+                        },
                         {"dimension": "will", "last_fed_at": None},
                         {"dimension": "feeling", "last_fed_at": None},
                     ],
@@ -618,9 +765,13 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertIn("- **Homelab #sg-homelab hunger:2d**", text)
         self.assertIn("- [ ] Configure stable homelab infrastructure #sg-homelab", text)
         self.assertIn("- **Music #sg-music hunger:2d**", text)
-        self.assertIn("- [ ] Develop Music autodiscovery and organization with SoulBeets #sg-music", text)
         self.assertIn(
-            "  - [ ] Configure stable homelab infrastructure #sg-homelab\n- **Music #sg-music hunger:2d**", text
+            "- [ ] Develop Music autodiscovery and organization with SoulBeets #sg-music",
+            text,
+        )
+        self.assertIn(
+            "  - [ ] Configure stable homelab infrastructure #sg-homelab\n- **Music #sg-music hunger:2d**",
+            text,
         )
         self.assertNotIn("\n\n- **Music #sg-music hunger:2d**", text)
         self.assertIn("No goals in this dimension.", text)
@@ -635,7 +786,9 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertIn("## Mind (never)", text)
         self.assertIn("No goals in this dimension.", text)
 
-    def test_update_compass_markdown_bootstraps_shared_goals_and_quick_tasks(self) -> None:
+    def test_update_compass_markdown_bootstraps_shared_goals_and_quick_tasks(
+        self,
+    ) -> None:
         """Bootstrap renders the one generated section plus the Quick Tasks seed."""
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = Path(tmp_dir) / "Compass.md"
@@ -645,7 +798,9 @@ class DailyCompassPureTests(unittest.TestCase):
 
         self.assertIn("# Shared Goals", text)
         self.assertIn("# Quick Tasks", text)
-        self.assertEqual(len([line for line in text.splitlines() if line.startswith("# ")]), 2)
+        self.assertEqual(
+            len([line for line in text.splitlines() if line.startswith("# ")]), 2
+        )
 
     def test_preview_commit_fields_allows_editing_done_and_next_step(self) -> None:
         # RichUI is the live commit-preview implementation: the interactive
@@ -653,11 +808,14 @@ class DailyCompassPureTests(unittest.TestCase):
         # With rich installed the Confirm/Prompt calls are mocked at the
         # module level — the plain branch is unreachable and stays covered by
         # test_compass_section_preserve's FakeUI.
-        with mock.patch.object(compass_update_module, "Confirm") as confirm, \
-             mock.patch.object(compass_update_module, "Prompt") as prompt:
+        with (
+            mock.patch.object(compass_update_module, "Confirm") as confirm,
+            mock.patch.object(compass_update_module, "Prompt") as prompt,
+        ):
             confirm.ask.side_effect = [True, True]
             prompt.ask.side_effect = ["Updated done", "Updated next step"]
             from rich.console import Console
+
             ui = compass_update_module.RichUI(Console(force_terminal=True, width=80))
             done, next_step = ui.commit_field_preview(
                 "Shared Goals Development",
@@ -668,7 +826,9 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertEqual(done, "Updated done")
         self.assertEqual(next_step, "Updated next step")
 
-    def test_render_next_steps_from_compass_snapshot_neutralizes_unclosed_code_fence(self) -> None:
+    def test_render_next_steps_from_compass_snapshot_neutralizes_unclosed_code_fence(
+        self,
+    ) -> None:
         text = shared.render_next_steps_from_compass_snapshot(
             {
                 "areas": [
@@ -710,7 +870,9 @@ class DailyCompassPureTests(unittest.TestCase):
 
         self.assertEqual(result, "one two")
 
-    def test_render_next_steps_from_compass_snapshot_uses_shared_goals_line_signals(self) -> None:
+    def test_render_next_steps_from_compass_snapshot_uses_shared_goals_line_signals(
+        self,
+    ) -> None:
         text = shared.render_next_steps_from_compass_snapshot(
             {
                 "areas": [
@@ -768,10 +930,14 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertNotIn("- [ ] Overflow #sg-overflow", text)
         self.assertNotIn("Must be trimmed by cap", text)
 
-        next_step_lines = [line for line in text.splitlines() if line.startswith("- [ ] ")]
+        next_step_lines = [
+            line for line in text.splitlines() if line.startswith("- [ ] ")
+        ]
         self.assertEqual(len(next_step_lines), 1)
 
-    def test_build_area_signal_prompt_uses_area_guidance_without_special_cases(self) -> None:
+    def test_build_area_signal_prompt_uses_area_guidance_without_special_cases(
+        self,
+    ) -> None:
         prompt = module.build_area_signal_prompt(
             "Select one hungry goal and prepare a prompt.",
             {
@@ -920,7 +1086,9 @@ Ignore.
         self.assertIsNotNone(payload)
         self.assertEqual(reason, "valid")
 
-    def test_validate_json_response_strict_accepts_wrapper_prose_by_extracting_json(self) -> None:
+    def test_validate_json_response_strict_accepts_wrapper_prose_by_extracting_json(
+        self,
+    ) -> None:
         text = (
             "Done. Final result:\n"
             '{"name":"Weather","key":"weather","dimension":"feeling",'
@@ -946,7 +1114,9 @@ Ignore.
         self.assertIsNone(payload)
         self.assertEqual(reason, "schema_error")
 
-    def test_build_render_context_wraps_shared_goals_prompt_in_expandable_blockquote(self) -> None:
+    def test_build_render_context_wraps_shared_goals_prompt_in_expandable_blockquote(
+        self,
+    ) -> None:
         context = module.build_render_context(
             {
                 "dimensions": ["faith"],
@@ -1021,12 +1191,12 @@ Ignore.
             "lines": [{"title": "Samara", "url": "", "body": "", "signal": ""}],
         }
         projected = shared.project_boundary_to_area_context(payload)
-        self.assertEqual(set(projected.keys()), {"name", "key", "dimension", "signal", "lines"})
+        self.assertEqual(
+            set(projected.keys()), {"name", "key", "dimension", "signal", "lines"}
+        )
 
     def test_sanitize_strips_chat_banner_lines_before_payload(self) -> None:
-        raw = (
-            '↪ restored workspace dir: /Users/example/.hermes/scripts\nWarning: Unknown toolsets: messaging\n{"area": {}}'
-        )
+        raw = '↪ restored workspace dir: /Users/example/.hermes/scripts\nWarning: Unknown toolsets: messaging\n{"area": {}}'
         self.assertEqual(shared.sanitize_hermes_output(raw), '{"area": {}}')
 
     def test_model_defaults_to_general_auxiliary_model(self) -> None:
@@ -1099,7 +1269,9 @@ Ignore.
             return "direct auxiliary response"
 
         try:
-            with mock.patch("agent.auxiliary_client.call_llm", side_effect=fake_call_llm):
+            with mock.patch(
+                "agent.auxiliary_client.call_llm", side_effect=fake_call_llm
+            ):
                 text, elapsed = module.run_hermes_raw(
                     "prompt", "test-model", "test-provider", logger, "area:news"
                 )
@@ -1126,9 +1298,16 @@ Ignore.
             return '{"signal":"ok"}'
 
         try:
-            with mock.patch("agent.auxiliary_client.call_llm", side_effect=fake_call_llm):
+            with mock.patch(
+                "agent.auxiliary_client.call_llm", side_effect=fake_call_llm
+            ):
                 text, _elapsed = module.run_hermes_raw(
-                    "prompt", "test-model", "test-provider", logger, "shared-goals", schema=schema
+                    "prompt",
+                    "test-model",
+                    "test-provider",
+                    logger,
+                    "shared-goals",
+                    schema=schema,
                 )
         finally:
             if hasattr(logger, "_fh") and not logger._fh.closed:
@@ -1137,7 +1316,12 @@ Ignore.
         self.assertEqual(text, '{"signal":"ok"}')
         self.assertEqual(
             calls[0]["extra_body"],
-            {"response_format": {"type": "json_schema", "json_schema": {"name": "response", "schema": schema}}},
+            {
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {"name": "response", "schema": schema},
+                }
+            },
         )
 
 

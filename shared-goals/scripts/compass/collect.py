@@ -9,14 +9,14 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from daily_compass_shared import (
-    BOUNDARY_SCRIPT_TIMEOUT_SECONDS,
-    SCRIPT_DIR as SHARED_GOALS_SCRIPTS_DIR,
-    parse_json_object,
-)
 from pydantic import ValidationError
 
 from compass.models import AreaConfig, BoundaryPayload, Evidence, Line
+from daily_compass_shared import (
+    BOUNDARY_SCRIPT_TIMEOUT_SECONDS,
+    parse_json_object,
+)
+from daily_compass_shared import SCRIPT_DIR as SHARED_GOALS_SCRIPTS_DIR
 
 MAX_WORKERS = 4
 
@@ -30,7 +30,10 @@ def boundary_script(skill_dir: Path, area_key: str) -> Path:
 
 
 def run_boundary(
-    script: Path, *, timeout: int = BOUNDARY_SCRIPT_TIMEOUT_SECONDS, env: Mapping[str, str] | None = None
+    script: Path,
+    *,
+    timeout: int = BOUNDARY_SCRIPT_TIMEOUT_SECONDS,
+    env: Mapping[str, str] | None = None,
 ) -> BoundaryPayload:
     child_env = dict(os.environ if env is None else env)
     pythonpath = child_env.get("PYTHONPATH", "")
@@ -51,7 +54,9 @@ def run_boundary(
     except OSError as exc:
         raise BoundaryError(f"boundary_exec_failed: {exc}") from exc
     if proc.returncode != 0:
-        raise BoundaryError((proc.stderr or "").strip()[:400] or f"boundary_exit_{proc.returncode}")
+        raise BoundaryError(
+            (proc.stderr or "").strip()[:400] or f"boundary_exit_{proc.returncode}"
+        )
     data = parse_json_object(proc.stdout or "")
     if data is None:
         raise BoundaryError("boundary_non_json")
@@ -61,7 +66,9 @@ def run_boundary(
         raise BoundaryError("boundary_schema_invalid") from exc
 
 
-def _evidence(area: AreaConfig, status: str, reason: str, lines: tuple[Line, ...] = ()) -> Evidence:
+def _evidence(
+    area: AreaConfig, status: str, reason: str, lines: tuple[Line, ...] = ()
+) -> Evidence:
     return Evidence(
         key=area.key,
         name=area.name,
@@ -73,7 +80,9 @@ def _evidence(area: AreaConfig, status: str, reason: str, lines: tuple[Line, ...
     )
 
 
-def collect_area(area: AreaConfig, skill_dir: Path | None, *, timeout: int, env: Mapping[str, str]) -> Evidence:
+def collect_area(
+    area: AreaConfig, skill_dir: Path | None, *, timeout: int, env: Mapping[str, str]
+) -> Evidence:
     if skill_dir is None:
         return _evidence(area, "error", "skill_not_found")
     script = boundary_script(skill_dir, area.key)
@@ -97,9 +106,18 @@ def collect_areas(
     """One area failing never affects the others; results are sorted by area name."""
 
     def run_one(area: AreaConfig) -> Evidence:
-        env = {**os.environ, "DAILY_COMPASS_RUN_ID": run_id, "DAILY_COMPASS_AREA_KEY": area.key}
-        evidence = collect_area(area, skill_index.get(area.skill), timeout=timeout, env=env)
-        log(f"Boundary {area.key}: {evidence.status}" + (f" ({evidence.reason})" if evidence.reason else ""))
+        env = {
+            **os.environ,
+            "DAILY_COMPASS_RUN_ID": run_id,
+            "DAILY_COMPASS_AREA_KEY": area.key,
+        }
+        evidence = collect_area(
+            area, skill_index.get(area.skill), timeout=timeout, env=env
+        )
+        log(
+            f"Boundary {area.key}: {evidence.status}"
+            + (f" ({evidence.reason})" if evidence.reason else "")
+        )
         return evidence
 
     if not areas:

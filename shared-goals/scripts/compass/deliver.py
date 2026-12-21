@@ -55,7 +55,9 @@ def clamp_message_body(body: str) -> str:
     """Clamp a body to Telegram's safe size; oversized bodies are truncated, never dropped."""
     if utf16_units(body) <= MAX_SAFE_MESSAGE_UNITS:
         return body
-    clipped = _safe_prefix(body, MAX_SAFE_MESSAGE_UNITS - utf16_units(TRUNCATION_MARKER)).rstrip()
+    clipped = _safe_prefix(
+        body, MAX_SAFE_MESSAGE_UNITS - utf16_units(TRUNCATION_MARKER)
+    ).rstrip()
     return clipped + TRUNCATION_MARKER
 
 
@@ -69,7 +71,11 @@ def send_telegram_text(executable: str, body: str, purpose: str) -> None:
         check=False,
     )
     if result.returncode != 0:
-        detail = result.stderr.strip() or result.stdout.strip() or f"exit code {result.returncode}"
+        detail = (
+            result.stderr.strip()
+            or result.stdout.strip()
+            or f"exit code {result.returncode}"
+        )
         raise RuntimeError(f"Telegram send failed for {purpose}: {detail}")
 
 
@@ -91,7 +97,9 @@ def deliver_area_messages(messages: list[tuple[str, str]]) -> None:
             errors.append(f"{name}: {exc}")
         time.sleep(SEND_INTERVAL_SECONDS)
     listing = ", ".join(delivered) or "none"
-    status = f"Daily Compass sent {len(delivered)}/{len(messages)} area messages: {listing}"
+    status = (
+        f"Daily Compass sent {len(delivered)}/{len(messages)} area messages: {listing}"
+    )
     if errors:
         status += " | errors: " + "; ".join(errors)
     send_telegram_text(executable, clamp_message_body(status), "delivery status")

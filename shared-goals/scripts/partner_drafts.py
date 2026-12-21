@@ -31,8 +31,8 @@ from typing import Any
 import yaml
 
 import shared_goals_platform as sgp
-from compass.memory import open_memory_reader
 from compass.llm import complete, open_client, resolve_endpoint
+from compass.memory import open_memory_reader
 from daily_compass_shared import load_env_file, load_hermes_config
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -70,7 +70,9 @@ def load_partner(partner_id: str) -> dict[str, Any]:
         settings = {key: str(value) for key, value in parsed.items()}
         text = body.strip()
     if not text:
-        raise ValueError(f"Partner file {path.name} has no prompt after the front matter")
+        raise ValueError(
+            f"Partner file {path.name} has no prompt after the front matter"
+        )
     auxiliary = load_hermes_config().get("auxiliary") or {}
     return {
         "prompt": text,
@@ -173,13 +175,17 @@ def _hermes_llm(partner: dict[str, Any]) -> Callable[[str], dict[str, Any]]:
             "No model for the drafting job: set provider and model in the partner file,"
             " or auxiliary.provider and auxiliary.model in the Hermes config"
         )
-    endpoint = resolve_endpoint(load_hermes_config(), partner["provider"], partner["model"])
+    endpoint = resolve_endpoint(
+        load_hermes_config(), partner["provider"], partner["model"]
+    )
     if endpoint is None:
         raise RuntimeError(f"Provider '{partner['provider']}' is not a custom provider")
     client = open_client(endpoint, timeout=120.0)
 
     def ask(prompt: str) -> dict[str, Any]:
-        answer = complete(client, endpoint.model, prompt, log=_log, schema=INSTRUCTION_SCHEMA)
+        answer = complete(
+            client, endpoint.model, prompt, log=_log, schema=INSTRUCTION_SCHEMA
+        )
         instruction = json.loads(answer)
         if not isinstance(instruction, dict):
             raise ValueError("The model did not return a JSON object")
@@ -225,16 +231,24 @@ def run(
     for item in items:
         try:
             experience = find_experience(experience_query(item), tags)
-        except Exception as exc:  # read-only: the Text helps, its absence must not block
-            _log(f"{partner_id}: memory bank unavailable ({exc}); drafting without the Text")
+        except (
+            Exception
+        ) as exc:  # read-only: the Text helps, its absence must not block
+            _log(
+                f"{partner_id}: memory bank unavailable ({exc}); drafting without the Text"
+            )
             experience = []
         instruction = ask(build_prompt(partner["prompt"], item, experience))
         title = str(instruction.get("title") or "").strip()
         body = str(instruction.get("body") or "").strip()
         if not title or not body:
-            raise RuntimeError(f"The model returned no Instruction for Contract {item.get('contract_id')}")
+            raise RuntimeError(
+                f"The model returned no Instruction for Contract {item.get('contract_id')}"
+            )
         if dry_run:
-            print(f"{partner_id}: would draft for {item.get('contract_id')}: {title}\n{body}")
+            print(
+                f"{partner_id}: would draft for {item.get('contract_id')}: {title}\n{body}"
+            )
         else:
             sgp.create_draft_instruction(str(item["contract_id"]), title, body)
             print(f"{partner_id}: draft created for {item.get('contract_id')}: {title}")
@@ -254,7 +268,9 @@ def _save_last_run(partner_id: str, started_at: str) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--partner", required=True, help="Partner id, for example agent-forge")
+    parser.add_argument(
+        "--partner", required=True, help="Partner id, for example agent-forge"
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",

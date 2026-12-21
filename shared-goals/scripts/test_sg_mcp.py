@@ -52,13 +52,13 @@ def test_lists_every_tool_once_with_a_schema():
     listed = sg_mcp.handle("tools/list", {})["tools"]
     names = [tool["name"] for tool in listed]
     assert len(names) == len(set(names)) == 12
-    assert all("inputSchema" in tool and tool["name"].startswith("sg_") for tool in listed)
+    assert all(
+        "inputSchema" in tool and tool["name"].startswith("sg_") for tool in listed
+    )
 
 
 def test_every_request_carries_the_agent_key(platform):
-    result = sg_mcp.handle(
-        "tools/call", {"name": "sg_get_me", "arguments": {}}
-    )
+    result = sg_mcp.handle("tools/call", {"name": "sg_get_me", "arguments": {}})
 
     assert result["isError"] is False
     assert json.loads(result["content"][0]["text"]) == {
@@ -70,7 +70,9 @@ def test_every_request_carries_the_agent_key(platform):
 
 
 def test_search_goals_sends_the_query(platform):
-    sg_mcp.handle("tools/call", {"name": "sg_search_goals", "arguments": {"query": "adopt goals"}})
+    sg_mcp.handle(
+        "tools/call", {"name": "sg_search_goals", "arguments": {"query": "adopt goals"}}
+    )
 
     assert platform[0].full_url == "https://sg.example/api/v1/goals?query=adopt%20goals"
 
@@ -83,11 +85,21 @@ def test_search_goals_sends_the_query(platform):
             {"goal_id": "sg-adoption", "dimension": "will", "time_minutes": 30},
             "POST",
             "/api/v1/goals/sg-adoption/contracts",
-            {"cadence": "weekly", "time_minutes": 30, "dimension": "will", "user_approved": True},
+            {
+                "cadence": "weekly",
+                "time_minutes": 30,
+                "dimension": "will",
+                "user_approved": True,
+            },
         ),
         (
             "sg_create_commit",
-            {"contract_id": "c1", "done": "Wrote.", "instruction_id": "i1", "kind": "planning"},
+            {
+                "contract_id": "c1",
+                "done": "Wrote.",
+                "instruction_id": "i1",
+                "kind": "planning",
+            },
             "POST",
             "/api/v1/contracts/c1/commits",
             None,
@@ -137,7 +149,10 @@ def test_write_tools_send_the_documented_request(
 def test_commit_with_instruction_refers_to_it(platform):
     sg_mcp.handle(
         "tools/call",
-        {"name": "sg_create_commit", "arguments": {"contract_id": "c1", "instruction_id": "i1"}},
+        {
+            "name": "sg_create_commit",
+            "arguments": {"contract_id": "c1", "instruction_id": "i1"},
+        },
     )
     sent = json.loads(platform[0].data)
     assert sent["source_ref"] == "instruction:i1"
@@ -149,7 +164,9 @@ def test_unknown_tool_and_missing_argument_are_reported():
     with pytest.raises(ValueError):
         sg_mcp.handle("tools/call", {"name": "sg_nothing", "arguments": {}})
 
-    result = sg_mcp.handle("tools/call", {"name": "sg_get_instructions", "arguments": {}})
+    result = sg_mcp.handle(
+        "tools/call", {"name": "sg_get_instructions", "arguments": {}}
+    )
     assert result["isError"] is True
     assert "missing argument" in result["content"][0]["text"]
 
@@ -158,14 +175,18 @@ def test_refusal_of_the_instance_becomes_an_error_result(monkeypatch):
     from urllib.error import HTTPError
 
     def refused(request, timeout=0):
-        raise HTTPError(request.full_url, 422, "Unprocessable", None, __import__("io").BytesIO(b'{"detail":"dimension"}'))
+        raise HTTPError(
+            request.full_url,
+            422,
+            "Unprocessable",
+            None,
+            __import__("io").BytesIO(b'{"detail":"dimension"}'),
+        )
 
     monkeypatch.setattr(sg_mcp, "urlopen", refused)
     monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", "https://sg.example")
     monkeypatch.setenv("SHARED_GOALS_AGENT_KEY_ID", "test-key")
-    result = sg_mcp.handle(
-        "tools/call", {"name": "sg_get_me", "arguments": {}}
-    )
+    result = sg_mcp.handle("tools/call", {"name": "sg_get_me", "arguments": {}})
     assert result["isError"] is True
     assert "422" in result["content"][0]["text"]
 

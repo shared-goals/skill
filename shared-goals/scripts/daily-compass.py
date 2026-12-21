@@ -31,6 +31,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
+from jinja2 import Environment
+
 import shared_goals_platform as sg_platform
 from compass.collect import boundary_script, collect_areas
 from compass.config import build_skill_index, load_active_areas
@@ -40,7 +42,14 @@ from compass.deliver import (
     hermes_executable,
     send_telegram_text,
 )
-from compass.llm import AREA_CONTEXT_SCHEMA, DEFAULT_MAX_TOKENS, SIGNAL_SCHEMA, complete, open_client, resolve_endpoint
+from compass.llm import (
+    AREA_CONTEXT_SCHEMA,
+    DEFAULT_MAX_TOKENS,
+    SIGNAL_SCHEMA,
+    complete,
+    open_client,
+    resolve_endpoint,
+)
 from compass.memory import Recall, TagsMatch, open_memory_reader
 from compass.models import AreaAdvice, AreaConfig, Evidence, SourceRef
 from compass.rank import dimension_order, hungriest_line
@@ -48,8 +57,8 @@ from daily_compass_shared import (
     AREA_SIGNAL_VERIFICATION_BASE_LINES,
     COMPASS_CONTEXT_STATE_FILE,
     CUSTOM_SKILLS_DIR,
-    HERMES_SKILLS_DIR,
     HERMES_SIGNAL_TIMEOUT_SECONDS,
+    HERMES_SKILLS_DIR,
     HINDSIGHT_RECALL_TIMEOUT_SECONDS,
     SHARED_GOALS_DIR,
     AreaContext,
@@ -71,7 +80,6 @@ from daily_compass_shared import (
     serialize_line_item,
     validate_json_response_strict,
 )
-from jinja2 import Environment
 
 HOME = Path.home()
 HERMES_AGENT_DIR = HOME / ".hermes" / "hermes-agent"
@@ -137,7 +145,10 @@ def prune_expired_logs(logs_dir: Path) -> None:
     cutoff = datetime.now() - timedelta(days=7)
     for log_file in logs_dir.glob("*.log"):
         try:
-            if log_file.is_file() and datetime.fromtimestamp(log_file.stat().st_mtime) < cutoff:
+            if (
+                log_file.is_file()
+                and datetime.fromtimestamp(log_file.stat().st_mtime) < cutoff
+            ):
                 log_file.unlink()
         except FileNotFoundError:
             pass
@@ -218,7 +229,9 @@ def emit_text_block(write_line: Any, label: str, body: str, default: str = "") -
     write_line("")
 
 
-def log_text_block(logger: TraceLogger, label: str, text: str, elapsed: float | None = None) -> None:
+def log_text_block(
+    logger: TraceLogger, label: str, text: str, elapsed: float | None = None
+) -> None:
     logger.blank_line()
     if elapsed is not None:
         logger.log(f"{label} ({elapsed:.0f}s)")
@@ -258,7 +271,11 @@ def pretty_json(value: Any) -> str:
 
 def generated_prompt_blocks(runtime: CompassContext) -> list[tuple[str, str, str]]:
     blocks: list[tuple[str, str, str]] = []
-    area_meta = runtime.get("area_meta", {}) if isinstance(runtime.get("area_meta"), dict) else {}
+    area_meta = (
+        runtime.get("area_meta", {})
+        if isinstance(runtime.get("area_meta"), dict)
+        else {}
+    )
     areas_context: list[dict[str, Any]] = []
     for area in runtime.get("areas", []):
         if not isinstance(area, dict):
@@ -266,10 +283,18 @@ def generated_prompt_blocks(runtime: CompassContext) -> list[tuple[str, str, str
         area_payload = serialize_area_for_llm(area)
         areas_context.append(area_payload)
         key = str(area.get("key", "")).strip()
-        meta = area_meta.get(key, {}) if isinstance(area_meta.get(key, {}), dict) else {}
+        meta = (
+            area_meta.get(key, {}) if isinstance(area_meta.get(key, {}), dict) else {}
+        )
         area_prompt = str(meta.get("area_prompt", "")).strip()
         generated = build_area_signal_prompt(area_prompt, area_payload)
-        blocks.append((str(area.get("name", area.get("key", "area"))), AREA_PROMPT_LABEL, generated))
+        blocks.append(
+            (
+                str(area.get("name", area.get("key", "area"))),
+                AREA_PROMPT_LABEL,
+                generated,
+            )
+        )
 
     compass_prompt = str(runtime.get("signal_prompt", DEFAULT_COMPASS_PROMPT))
     compass_generated = build_compass_signal_prompt(compass_prompt, areas_context)
@@ -401,14 +426,22 @@ def hydrate_boundary_area(payload: dict[str, Any]) -> BoundaryAreaContext:
     return area_obj
 
 
-def merge_area_signal_response(base_area: BoundaryAreaContext, response_area: AreaContext) -> BoundaryAreaContext:
+def merge_area_signal_response(
+    base_area: BoundaryAreaContext, response_area: AreaContext
+) -> BoundaryAreaContext:
     """Apply lean AreaContext response onto boundary-rich runtime area."""
     updated: BoundaryAreaContext = hydrate_boundary_area(base_area)
     updated["name"] = str(response_area.get("name", updated.get("name", "")))
     updated["key"] = str(response_area.get("key", updated.get("key", "")))
-    updated["dimension"] = str(response_area.get("dimension", updated.get("dimension", "")))
+    updated["dimension"] = str(
+        response_area.get("dimension", updated.get("dimension", ""))
+    )
     updated["signal"] = str(response_area.get("signal", ""))
-    response_lines = response_area.get("lines", []) if isinstance(response_area.get("lines", []), list) else []
+    response_lines = (
+        response_area.get("lines", [])
+        if isinstance(response_area.get("lines", []), list)
+        else []
+    )
     updated["lines"] = [serialize_line_item(line) for line in response_lines]
     return updated
 
@@ -443,7 +476,8 @@ def json_area_signal_contract(area_payload: dict[str, Any]) -> str:
     """Standardized guardrails for JSON area signal round-trip."""
     max_chars = int(area_payload.get("signal_max_chars", 50) or 50)
     checks = [
-        line.replace("the configured area limit", f"{max_chars} chars") for line in AREA_SIGNAL_VERIFICATION_BASE_LINES
+        line.replace("the configured area limit", f"{max_chars} chars")
+        for line in AREA_SIGNAL_VERIFICATION_BASE_LINES
     ]
     return f"{area_context_definition_text()}\n\nVERIFICATION CHECKS:\n{build_numbered_lines(checks)}"
 
@@ -462,7 +496,9 @@ def build_area_signal_prompt(area_prompt: str, area_payload: dict[str, Any]) -> 
     )
 
 
-def build_compass_signal_prompt(compass_prompt: str, areas_context: list[dict[str, Any]]) -> str:
+def build_compass_signal_prompt(
+    compass_prompt: str, areas_context: list[dict[str, Any]]
+) -> str:
     """Compose a structured compass prompt with GOAL→INPUT hierarchy."""
     return (
         "GOAL (WHAT):\n"
@@ -479,7 +515,9 @@ def resolve_compass_signal_prompt() -> str:
     return prompt or DEFAULT_COMPASS_PROMPT
 
 
-def read_hermes_config_value(key: str, logger: TraceLogger, *, allow_empty: bool = False) -> str:
+def read_hermes_config_value(
+    key: str, logger: TraceLogger, *, allow_empty: bool = False
+) -> str:
     value: Any = load_hermes_config()
     for part in key.split("."):
         value = value.get(part) if isinstance(value, dict) else None
@@ -561,7 +599,9 @@ def run_hermes_raw(
             text = sanitize_hermes_output(extract_content_or_reasoning(response) or "")
     except Exception as exc:
         elapsed = monotonic() - started
-        logger.log(f"Stateless auxiliary call failed: label={label} elapsed={elapsed:.1f}s error={exc!r}")
+        logger.log(
+            f"Stateless auxiliary call failed: label={label} elapsed={elapsed:.1f}s error={exc!r}"
+        )
         return "[ERR:hermes_unavailable]", elapsed
     elapsed = monotonic() - started
     logger.log(f"Stateless auxiliary call finish: label={label} elapsed={elapsed:.1f}s")
@@ -577,7 +617,9 @@ def run_hermes(
     raw_response_label: str | None = None,
 ) -> str:
     text, elapsed = run_hermes_raw(prompt, model, provider, logger, label)
-    log_text_block(logger, raw_response_label or f"Raw response [{label}]", text, elapsed=elapsed)
+    log_text_block(
+        logger, raw_response_label or f"Raw response [{label}]", text, elapsed=elapsed
+    )
     obj = parse_json_object(text)
     result = ""
     if obj and len(obj) == 1:
@@ -608,11 +650,15 @@ def run_area_signal_job(
     response_text, elapsed = run_hermes_raw(
         prompt, model, provider, logger, label, schema=AREA_CONTEXT_SCHEMA
     )
-    log_text_block(logger, f"Raw area response [{label}]", response_text, elapsed=elapsed)
+    log_text_block(
+        logger, f"Raw area response [{label}]", response_text, elapsed=elapsed
+    )
     response_payload, reason = validate_json_response_strict(response_text, area_key)
     second_try_used = False
     if should_retry_area_signal(reason, response_payload):
-        logger.log(f"Invalid area signal JSON for {label}: {reason}; starting second try")
+        logger.log(
+            f"Invalid area signal JSON for {label}: {reason}; starting second try"
+        )
         logger.blank_line()
         logger.log(f"Retrying area signal for {label} due to {reason}")
         retry_delta = (
@@ -622,10 +668,22 @@ def run_area_signal_job(
         log_text_block(logger, f"Retry prompt delta [{label}:second_try]", retry_delta)
         retry_prompt = f"{prompt}\n\n" + retry_delta
         response_text, elapsed = run_hermes_raw(
-            retry_prompt, model, provider, logger, f"{label}:second_try", schema=AREA_CONTEXT_SCHEMA
+            retry_prompt,
+            model,
+            provider,
+            logger,
+            f"{label}:second_try",
+            schema=AREA_CONTEXT_SCHEMA,
         )
-        log_text_block(logger, f"Raw area response [{label}:second_try]", response_text, elapsed=elapsed)
-        response_payload, reason = validate_json_response_strict(response_text, area_key)
+        log_text_block(
+            logger,
+            f"Raw area response [{label}:second_try]",
+            response_text,
+            elapsed=elapsed,
+        )
+        response_payload, reason = validate_json_response_strict(
+            response_text, area_key
+        )
         second_try_used = True
     if not response_payload:
         logger.log(f"Invalid area signal JSON for {label}; reason={reason}")
@@ -639,7 +697,9 @@ def run_area_signal_job(
         logger.log(f"Accepted JSON for {label} after stripping wrapper prose")
         append_signal_note(updated_area, "(prose stripped)")
     log_json_response(
-        logger, f"Processed area JSON [{label}]", pretty_json(serialize_area_for_llm(updated_area))
+        logger,
+        f"Processed area JSON [{label}]",
+        pretty_json(serialize_area_for_llm(updated_area)),
     )
     return SignalJobResult(key=area_key, area=updated_area, reason=reason, ok=True)
 
@@ -655,7 +715,9 @@ def run_shared_goals_signal(
     lines = task.area.get("lines", [])
     selected_line = hungriest_line(lines) if isinstance(lines, list) else None
     if selected_line is None:
-        return SignalJobResult(key=task.key, area=None, reason="shared_goals_empty", ok=False)
+        return SignalJobResult(
+            key=task.key, area=None, reason="shared_goals_empty", ok=False
+        )
 
     goal_title = str(selected_line.get("title", "")).strip()
     goal_body = str(selected_line.get("body", "")).strip()
@@ -670,7 +732,9 @@ def run_shared_goals_signal(
         try:
             recall = run_hindsight_recall(recall_query, task, logger)
         except Exception as exc:
-            logger.log(f"Hindsight recall unavailable; synthesizing without memories: {exc!r}")
+            logger.log(
+                f"Hindsight recall unavailable; synthesizing without memories: {exc!r}"
+            )
             recall = Recall(memories=())
         synthesis_prompt = (
             "Create one detailed English prompt for the next Hermes agent action. The selected "
@@ -719,7 +783,11 @@ def run_shared_goals_signal(
             f"memories={len(recall.memories)} llm_elapsed={elapsed:.1f}s"
         )
         return SignalJobResult(
-            key=task.key, area=updated_area, reason="recalled_and_synthesized", ok=True, advice=advice
+            key=task.key,
+            area=updated_area,
+            reason="recalled_and_synthesized",
+            ok=True,
+            advice=advice,
         )
     except Exception as exc:
         logger.log(f"Shared Goals recall/synthesis failed: {exc!r}")
@@ -733,21 +801,36 @@ def run_shared_goals_signal(
         )
 
 
-def run_hindsight_recall(query: str, task: AreaSignalTask, logger: TraceLogger) -> Recall:
-    logger.log(f"Hindsight recall: tags={list(task.memory_tags)} ({task.memory_tags_match}) query_chars={len(query)}")
+def run_hindsight_recall(
+    query: str, task: AreaSignalTask, logger: TraceLogger
+) -> Recall:
+    logger.log(
+        f"Hindsight recall: tags={list(task.memory_tags)} ({task.memory_tags_match}) query_chars={len(query)}"
+    )
     config = HOME / ".hermes" / "hindsight" / "config.json"
     with open_memory_reader(config, timeout=HINDSIGHT_RECALL_TIMEOUT_SECONDS) as reader:
-        return reader.recall(query, max_tokens=2048, tags=task.memory_tags, tags_match=task.memory_tags_match)
+        return reader.recall(
+            query,
+            max_tokens=2048,
+            tags=task.memory_tags,
+            tags_match=task.memory_tags_match,
+        )
 
 
 def build_area_signal_tasks(runtime: CompassContext) -> list[AreaSignalTask]:
-    area_meta = runtime.get("area_meta", {}) if isinstance(runtime.get("area_meta"), dict) else {}
+    area_meta = (
+        runtime.get("area_meta", {})
+        if isinstance(runtime.get("area_meta"), dict)
+        else {}
+    )
     tasks: list[AreaSignalTask] = []
     for index, area in enumerate(runtime.get("areas", [])):
         if not isinstance(area, dict):
             continue
         key = safe_str_key(area, "key")
-        meta = area_meta.get(key, {}) if isinstance(area_meta.get(key, {}), dict) else {}
+        meta = (
+            area_meta.get(key, {}) if isinstance(area_meta.get(key, {}), dict) else {}
+        )
         area_prompt = str(meta.get("area_prompt", "")).strip()
         if not area_prompt:
             continue
@@ -777,9 +860,13 @@ def prepare_area_signal_tasks(runtime: CompassContext) -> list[AreaSignalTask]:
     return build_area_signal_tasks(runtime)
 
 
-def execute_area_signal_task(task: AreaSignalTask, context: AreaSignalExecutionContext) -> SignalJobResult:
+def execute_area_signal_task(
+    task: AreaSignalTask, context: AreaSignalExecutionContext
+) -> SignalJobResult:
     """Execute one area signal task using shared execution context."""
-    return run_area_signal_job(task, context.model, context.provider, context.logger, context.session)
+    return run_area_signal_job(
+        task, context.model, context.provider, context.logger, context.session
+    )
 
 
 def run_area_signal_batch(
@@ -793,7 +880,9 @@ def run_area_signal_batch(
     if not tasks:
         return
 
-    context = AreaSignalExecutionContext(model=model, provider=provider, logger=logger, session=session)
+    context = AreaSignalExecutionContext(
+        model=model, provider=provider, logger=logger, session=session
+    )
     processed = 0
     failed = 0
     logger.log(f"Phase 3 area signal queue prepared: {len(tasks)} prompt(s)")
@@ -803,7 +892,9 @@ def run_area_signal_batch(
             runtime["areas"][task.index] = result.area
         if result.advice:
             runtime["advice"][task.key] = result.advice.model_dump(mode="json")
-            logger.log(f"Advice sources [{task.key}]: {[ref.id for ref in result.advice.source_refs]}")
+            logger.log(
+                f"Advice sources [{task.key}]: {[ref.id for ref in result.advice.source_refs]}"
+            )
         if not result.ok or not result.area:
             failed += 1
             logger.log(f"Phase 3 area signal failed: {task.label} ({result.reason})")
@@ -831,7 +922,9 @@ def append_signal_note(area: BoundaryAreaContext, note: str) -> None:
         area["signal"] = note_clean
 
 
-def enrich_runtime(runtime: CompassContext, logger: TraceLogger, session: CompassCallState) -> None:
+def enrich_runtime(
+    runtime: CompassContext, logger: TraceLogger, session: CompassCallState
+) -> None:
     model, provider = session.model, session.provider
     logger.log("Phase 3: stateless model calls")
     run_area_signal_batch(runtime, logger, model, provider, session)
@@ -851,9 +944,13 @@ def build_runtime(
     skill_index: dict[str, Path],
     logger: TraceLogger,
 ) -> CompassContext:
-    order, from_platform = dimension_order(sg_platform.fetch_platform_shared_goals(), parse_dimensions_order())
+    order, from_platform = dimension_order(
+        sg_platform.fetch_platform_shared_goals(), parse_dimensions_order()
+    )
     if not from_platform:
-        logger.log("Platform dimension_order unavailable; using SKILL.md fallback order")
+        logger.log(
+            "Platform dimension_order unavailable; using SKILL.md fallback order"
+        )
     compass_prompt = resolve_compass_signal_prompt()
     runtime: CompassContext = {
         "signal_prompt": compass_prompt,
@@ -865,7 +962,9 @@ def build_runtime(
         "advice": {},
     }
 
-    evidence = collect_areas(areas, skill_index, run_id=logger.path.stem, log=logger.log)
+    evidence = collect_areas(
+        areas, skill_index, run_id=logger.path.stem, log=logger.log
+    )
     runtime["areas"] = [evidence_to_area(item) for item in evidence]
     for area in areas:
         skill_dir = skill_index.get(area.skill)
@@ -918,8 +1017,11 @@ def build_render_context(runtime: CompassContext) -> dict[str, Any]:
                         {
                             **line,
                             "display_signal": (
-                                "\n\n**> " + line.get("signal", "").strip().replace("\n", "\n> ") + "||"
-                                if area.get("key") == "shared-goals" and line.get("signal", "").strip()
+                                "\n\n**> "
+                                + line.get("signal", "").strip().replace("\n", "\n> ")
+                                + "||"
+                                if area.get("key") == "shared-goals"
+                                and line.get("signal", "").strip()
                                 else f"*{line.get('signal', '')}*"
                                 if line.get("signal", "").strip()
                                 else ""
@@ -951,7 +1053,11 @@ def load_template() -> str:
 
 
 def render_template(context: dict[str, Any]) -> str:
-    out = Environment(autoescape=False, keep_trailing_newline=True).from_string(load_template()).render(context)
+    out = (
+        Environment(autoescape=False, keep_trailing_newline=True)
+        .from_string(load_template())
+        .render(context)
+    )
     out = re.sub(r"\n{3,}", "\n\n", out)
     return out.strip() + "\n"
 
@@ -976,10 +1082,18 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("areas", nargs="*", help="Optional area keys, e.g. weather news")
     p.add_argument("--verbose", action="store_true", help="Print trace to stdout")
     p.add_argument("--fast", action="store_true", help="Skip signal phase")
-    p.add_argument("--dry-run", action="store_true", help="Collect and render without signal calls")
-    p.add_argument("--send", action="store_true", help="Send one Telegram message per area")
-    p.add_argument("--llm-provider", default="", help="Override the LLM provider for signal calls")
-    p.add_argument("--llm-model", default="", help="Override the LLM model for signal calls")
+    p.add_argument(
+        "--dry-run", action="store_true", help="Collect and render without signal calls"
+    )
+    p.add_argument(
+        "--send", action="store_true", help="Send one Telegram message per area"
+    )
+    p.add_argument(
+        "--llm-provider", default="", help="Override the LLM provider for signal calls"
+    )
+    p.add_argument(
+        "--llm-model", default="", help="Override the LLM model for signal calls"
+    )
     return p.parse_args()
 
 
@@ -1050,7 +1164,9 @@ def main() -> int:
         script_chunks: list[str] = ["\n"]
         for area in runtime["areas"]:
             script_chunks.append(f"Area JSON [{area.get('key', 'unknown')}]:\n")
-            script_chunks.append(json.dumps(area, ensure_ascii=False, indent=2) + "\n\n")
+            script_chunks.append(
+                json.dumps(area, ensure_ascii=False, indent=2) + "\n\n"
+            )
         log_block("".join(script_chunks))
 
         if args.fast or args.dry_run:
@@ -1061,7 +1177,9 @@ def main() -> int:
                 logger.write_chunk("Generated signal prompts\n\n")
                 emit_generated_prompts(runtime, log_line)
             logger.log(
-                "dry-run mode: signal requests skipped" if args.dry_run else "fast mode: signal requests skipped"
+                "dry-run mode: signal requests skipped"
+                if args.dry_run
+                else "fast mode: signal requests skipped"
             )
         else:
             log_phase(PHASE_PROMPTS)
@@ -1073,13 +1191,17 @@ def main() -> int:
 
         log_phase(PHASE_SIGNAL)
         if args.fast or args.dry_run:
-            log_block("Skipped in fast mode: Phase 3 runs hermes requests and JSON processing only in compass-run.\n")
+            log_block(
+                "Skipped in fast mode: Phase 3 runs hermes requests and JSON processing only in compass-run.\n"
+            )
         else:
             logger.log("phase 3 signal requests start")
             enrich_runtime(runtime, logger, session)
             validate_runtime_or_raise(runtime)
 
-        save_json_snapshot(COMPASS_CONTEXT_STATE_FILE, runtime_json_snapshot(runtime), logger)
+        save_json_snapshot(
+            COMPASS_CONTEXT_STATE_FILE, runtime_json_snapshot(runtime), logger
+        )
 
         log_phase(PHASE_RENDER)
         context = build_render_context(runtime)
@@ -1115,7 +1237,14 @@ def main() -> int:
                         {
                             "name": "Daily Compass",
                             "signal": "",
-                            "lines": [{"title": "Schema error", "url": "", "body": str(exc), "signal": ""}],
+                            "lines": [
+                                {
+                                    "title": "Schema error",
+                                    "url": "",
+                                    "body": str(exc),
+                                    "signal": "",
+                                }
+                            ],
                         }
                     ],
                 }

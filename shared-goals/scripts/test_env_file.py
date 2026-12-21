@@ -15,7 +15,7 @@ SCRIPTS_DIR = Path(__file__).parent
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
-import env_file  # noqa: E402
+import env_file
 
 
 def _read(path: Path) -> str:
@@ -38,11 +38,7 @@ def test_load_reads_quoted_and_unquoted_values(tmp_path):
 def test_load_skips_comments_and_blank_lines(tmp_path):
     path = tmp_path / ".env"
     path.write_text(
-        "# a comment\n"
-        "\n"
-        "   \n"
-        "#KEY=commented out\n"
-        "A=1\n",
+        "# a comment\n\n   \n#KEY=commented out\nA=1\n",
         encoding="utf-8",
     )
     assert env_file.load_env_file(path) == {"A": "1"}
@@ -114,20 +110,12 @@ def test_upsert_is_idempotent_no_duplicate_keys(tmp_path):
 def test_upsert_keeps_unrelated_lines_and_their_order(tmp_path):
     path = tmp_path / ".env"
     path.write_text(
-        "# header comment\n"
-        "\n"
-        "FIRST=one\n"
-        "SECOND=two\n"
-        "# trailing comment\n",
+        "# header comment\n\nFIRST=one\nSECOND=two\n# trailing comment\n",
         encoding="utf-8",
     )
     env_file.upsert_env_value(path, "SECOND", "2")
     assert _read(path) == (
-        "# header comment\n"
-        "\n"
-        "FIRST=one\n"
-        'SECOND="2"\n'
-        "# trailing comment\n"
+        '# header comment\n\nFIRST=one\nSECOND="2"\n# trailing comment\n'
     )
 
 

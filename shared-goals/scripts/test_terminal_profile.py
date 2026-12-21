@@ -117,7 +117,9 @@ def test_main_without_name_uses_default_profile_name() -> None:
 def test_plugin_absent_skips_with_zero_exit_and_creates_nothing() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         vault, data = _vault(tmp)
-        code, out, _err = _run(["terminal_profile.py", "--vault", str(vault), "--command", COMMAND])
+        code, out, _err = _run(
+            ["terminal_profile.py", "--vault", str(vault), "--command", COMMAND]
+        )
         assert code == 0
         assert "Terminal plugin not installed" in out
         assert not data.exists()
@@ -130,7 +132,9 @@ def test_malformed_data_json_fails_loud() -> None:
         vault, data = _vault(tmp)
         data.parent.mkdir(parents=True, exist_ok=True)
         data.write_text("{not json", encoding="utf-8")
-        code, _out, err = _run(["terminal_profile.py", "--vault", str(vault), "--command", COMMAND])
+        code, _out, err = _run(
+            ["terminal_profile.py", "--vault", str(vault), "--command", COMMAND]
+        )
         assert code == 1
         assert "not readable as valid JSON" in err
         assert data.read_text(encoding="utf-8") == "{not json"
@@ -141,7 +145,17 @@ def test_missing_profiles_key_is_created_and_other_keys_preserved() -> None:
         vault, data = _vault(tmp)
         original = {"defaultProfile": "x", "yankExitCode": 0, "profiles": None}
         _write_data(data, original)
-        code, out, _err = _run(["terminal_profile.py", "--vault", str(vault), "--command", COMMAND, "--name", "Compass"])
+        code, out, _err = _run(
+            [
+                "terminal_profile.py",
+                "--vault",
+                str(vault),
+                "--command",
+                COMMAND,
+                "--name",
+                "Compass",
+            ]
+        )
         assert code == 0
         assert "added" in out
         written = _read_data(data)
@@ -158,7 +172,17 @@ def test_existing_unrelated_profile_is_preserved_verbatim() -> None:
         # original file and can be compared byte-for-byte after the rewrite.
         before = data.read_text(encoding="utf-8")
         tail = before[before.index('"Existing"') :]
-        code, _out, _err = _run(["terminal_profile.py", "--vault", str(vault), "--command", COMMAND, "--name", "Compass"])
+        code, _out, _err = _run(
+            [
+                "terminal_profile.py",
+                "--vault",
+                str(vault),
+                "--command",
+                COMMAND,
+                "--name",
+                "Compass",
+            ]
+        )
         assert code == 0
         raw = data.read_text(encoding="utf-8")
         written = _read_data(data)
@@ -197,7 +221,12 @@ def test_backup_created_once_and_never_overwritten() -> None:
         original = {"profiles": {}}
         _write_data(data, original)
 
-        assert _run(["terminal_profile.py", "--vault", str(vault), "--command", COMMAND])[0] == 0
+        assert (
+            _run(["terminal_profile.py", "--vault", str(vault), "--command", COMMAND])[
+                0
+            ]
+            == 0
+        )
         assert _read_data(bak) == original
 
         # A later change must keep the first backup untouched (escape hatch).
@@ -206,7 +235,13 @@ def test_backup_created_once_and_never_overwritten() -> None:
         changed["userAdded"] = True
         _write_data(data, changed)
         code, out, _err = _run(
-            ["terminal_profile.py", "--vault", str(vault), "--command", "make -C ~/other sg"]
+            [
+                "terminal_profile.py",
+                "--vault",
+                str(vault),
+                "--command",
+                "make -C ~/other sg",
+            ]
         )
         assert code == 0
         assert "updated" in out
@@ -218,7 +253,20 @@ def test_written_file_keeps_success_exit_codes_as_strings() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         vault, data = _vault(tmp)
         _write_data(data, {"profiles": {}})
-        assert _run(["terminal_profile.py", "--vault", str(vault), "--command", COMMAND, "--name", "Compass"])[0] == 0
+        assert (
+            _run(
+                [
+                    "terminal_profile.py",
+                    "--vault",
+                    str(vault),
+                    "--command",
+                    COMMAND,
+                    "--name",
+                    "Compass",
+                ]
+            )[0]
+            == 0
+        )
         raw = data.read_text(encoding="utf-8")
         codes = _read_data(data)["profiles"]["Compass"]["successExitCodes"]
         assert codes == ["0", "SIGINT", "SIGTERM"]
@@ -232,7 +280,15 @@ def test_custom_name_lands_under_that_key() -> None:
         vault, data = _vault(tmp)
         _write_data(data, {"profiles": {"Existing": UNRELATED_PROFILE}})
         code, _out, _err = _run(
-            ["terminal_profile.py", "--vault", str(vault), "--command", COMMAND, "--name", "WTodo"]
+            [
+                "terminal_profile.py",
+                "--vault",
+                str(vault),
+                "--command",
+                COMMAND,
+                "--name",
+                "WTodo",
+            ]
         )
         assert code == 0
         written = _read_data(data)

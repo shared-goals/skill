@@ -106,7 +106,9 @@ EXISTING_FILE = "\n".join(
 )
 
 
-def _draft_item(instruction_id: str, *, goal_id: str = "sg-writing", goal_title: str = "Writing") -> dict:
+def _draft_item(
+    instruction_id: str, *, goal_id: str = "sg-writing", goal_title: str = "Writing"
+) -> dict:
     """One item of the feed's top-level `drafts` list (the owner's draft)."""
     return {
         "instruction_id": instruction_id,
@@ -134,7 +136,18 @@ def _draft_section(*items: dict) -> str:
 
 def _write_compass(path, *lines: str) -> None:
     path.write_text(
-        "\n".join(["# Shared Goals", "", "## Faith (2d)", GOAL_HEAD, *lines, "", "## Quick Tasks", ""]),
+        "\n".join(
+            [
+                "# Shared Goals",
+                "",
+                "## Faith (2d)",
+                GOAL_HEAD,
+                *lines,
+                "",
+                "## Quick Tasks",
+                "",
+            ]
+        ),
         encoding="utf-8",
     )
 
@@ -170,14 +183,18 @@ def platform(monkeypatch):
     calls: list[tuple[str, object]] = []
 
     def fake_urlopen(request, timeout=0):
-        calls.append((request.method, json.loads(request.data or b"null"), request.full_url))
+        calls.append(
+            (request.method, json.loads(request.data or b"null"), request.full_url)
+        )
         return _FakeResponse(200, {"ok": True})
 
     monkeypatch.setattr(sgp, "urlopen", fake_urlopen)
     monkeypatch.setattr(sgp, "load_env_file", lambda: None)
     monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", "https://sg.example")
     monkeypatch.setenv("SHARED_GOALS_AGENT_KEY_ID", "test-key")
-    monkeypatch.setattr(sgp, "fetch_active_contracts", lambda: {"sg-writing": MEMBER_CONTRACT})
+    monkeypatch.setattr(
+        sgp, "fetch_active_contracts", lambda: {"sg-writing": MEMBER_CONTRACT}
+    )
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
     return calls
 
@@ -212,7 +229,9 @@ def test_owner_drafts_is_empty_without_the_key():
 
 def test_owner_drafts_keeps_only_dict_items():
     item = _draft_item("d-1")
-    assert sgp.owner_drafts({"dimensions": [], "drafts": [item, "junk", None]}) == [item]
+    assert sgp.owner_drafts({"dimensions": [], "drafts": [item, "junk", None]}) == [
+        item
+    ]
 
 
 # --- rendering -----------------------------------------------------------------
@@ -237,9 +256,14 @@ def test_compass_md_section_shows_instructions_as_step_lines():
 
 
 def test_instructions_are_rendered_as_step_lines():
-    goal = _goal(instructions=[_instruction()], drafts=[{**_instruction(), "instruction_id": "d-1"}])
+    goal = _goal(
+        instructions=[_instruction()],
+        drafts=[{**_instruction(), "instruction_id": "d-1"}],
+    )
     lines = sgp.build_platform_lines(_payload(goal))
-    goal_lines = [line["title"] for line in lines if line["title"].startswith("Writing")]
+    goal_lines = [
+        line["title"] for line in lines if line["title"].startswith("Writing")
+    ]
     assert len(goal_lines) == 1
     # Hunger is counted from `last_fed_at` to today, so only its shape is fixed.
     assert " #faith hunger:" in goal_lines[0]
@@ -359,8 +383,11 @@ def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_pa
 
     kinds = [kind for kind, _ in ui.events]
     goal_ask_at = ui.events.index(("ask", "Create commit for this goal?"))
-    draft_asks = [i for i, (kind, text) in enumerate(ui.events)
-                  if kind == "ask" and text.startswith("Publish draft Instruction")]
+    draft_asks = [
+        i
+        for i, (kind, text) in enumerate(ui.events)
+        if kind == "ask" and text.startswith("Publish draft Instruction")
+    ]
     # One question per draft, all of them after every goal question.
     assert len(draft_asks) == 2
     assert all(goal_ask_at < i for i in draft_asks)
@@ -385,7 +412,7 @@ def test_draft_questions_do_not_depend_on_a_goal_in_the_file(platform, tmp_path)
     payload["drafts"] = [_draft_item("d-1")]
 
     ui = FakeUI(answer=True)
-    with mock.patch.object(sgp, "fetch_active_contracts", lambda: {}):
+    with mock.patch.object(sgp, "fetch_active_contracts", dict):
         assert sgp.sync_compass_tasks(path, payload, ui) == 0
     assert ui.questions == [
         "Publish draft Instruction 'Start with one short chapter' to the member?"
@@ -420,7 +447,9 @@ def test_draft_is_published_only_after_the_owner_says_yes(platform, tmp_path):
     ui = FakeUI(answer=True)
     assert sgp.sync_compass_tasks(path, payload, ui) == 1
     # The goal's report first, then the draft publish — and nothing else.
-    assert [(call[0], call[1].get("kind") or call[1].get("status")) for call in platform] == [
+    assert [
+        (call[0], call[1].get("kind") or call[1].get("status")) for call in platform
+    ] == [
         ("POST", "report"),
         ("PATCH", "published"),
     ]
@@ -436,7 +465,9 @@ def test_draft_is_published_only_after_the_owner_says_yes(platform, tmp_path):
     assert platform == []
 
 
-def test_the_commit_flow_reads_the_persons_file_before_the_render(tmp_path, monkeypatch):
+def test_the_commit_flow_reads_the_persons_file_before_the_render(
+    tmp_path, monkeypatch
+):
     """The commit flow reads what the person wrote (a ticked line, a typed
     line) before Compass.md is rendered from the platform. A render first
     would drop both, and nothing would be left to offer as a Commit. Once a
@@ -452,10 +483,20 @@ def test_the_commit_flow_reads_the_persons_file_before_the_render(tmp_path, monk
         seen["text"] = p.read_text(encoding="utf-8")
         return 1
 
-    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: next(fetches))
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: next(fetches)
+    )
     monkeypatch.setattr(compass_update, "sync_compass_tasks", fake_sync)
     monkeypatch.setattr(
-        sys, "argv", ["compass-update.py", "--compass-path", str(path), "--env-file", str(tmp_path / ".env")]
+        sys,
+        "argv",
+        [
+            "compass-update.py",
+            "--compass-path",
+            str(path),
+            "--env-file",
+            str(tmp_path / ".env"),
+        ],
     )
 
     assert compass_update.main() == 0
@@ -470,7 +511,9 @@ def test_the_commit_flow_reads_the_persons_file_before_the_render(tmp_path, monk
     ) in text
 
 
-def test_without_a_commit_the_file_is_rendered_from_the_first_feed(tmp_path, monkeypatch):
+def test_without_a_commit_the_file_is_rendered_from_the_first_feed(
+    tmp_path, monkeypatch
+):
     path = tmp_path / "Compass.md"
     _write_compass(path)
     fetches = []
@@ -482,7 +525,15 @@ def test_without_a_commit_the_file_is_rendered_from_the_first_feed(tmp_path, mon
     monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", fake_fetch)
     monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda p, payload, ui: 0)
     monkeypatch.setattr(
-        sys, "argv", ["compass-update.py", "--compass-path", str(path), "--env-file", str(tmp_path / ".env")]
+        sys,
+        "argv",
+        [
+            "compass-update.py",
+            "--compass-path",
+            str(path),
+            "--env-file",
+            str(tmp_path / ".env"),
+        ],
     )
 
     assert compass_update.main() == 0
@@ -544,11 +595,17 @@ def test_requests_are_grouped_by_member_after_shared_goals(tmp_path):
         "    Write the chapter you know best, in one sitting.\n"
     )
     assert expected.rstrip("\n") in text
-    requests = text[text.index("# Shared Goals requests") : text.index("# Shared Goals\n")]
+    requests = text[
+        text.index("# Shared Goals requests") : text.index("# Shared Goals\n")
+    ]
     assert "- [ ]" not in requests
     # The requests section comes after the goals, and both above the user's
     # own section.
-    assert text.index("# Shared Goals\n") < text.index("# Shared Goals requests\n") < text.index("## Day Notes")
+    assert (
+        text.index("# Shared Goals\n")
+        < text.index("# Shared Goals requests\n")
+        < text.index("## Day Notes")
+    )
 
 
 def test_request_block_collapses_every_part_to_one_line():
@@ -591,7 +648,9 @@ def test_own_level_two_section_after_the_requests_is_kept(tmp_path):
     """The requests section ends where a `##` heading of the user's own
     begins: its first line is not a request item. Such a section is kept,
     drafts or no drafts."""
-    requests_tail = "# Shared Goals requests\n\n## member-one\n\n- **Writing #sg-writing**\n"
+    requests_tail = (
+        "# Shared Goals requests\n\n## member-one\n\n- **Writing #sg-writing**\n"
+    )
     own = "## Notes\n\n- [ ] A note of my own\n"
     path = tmp_path / "Compass.md"
     path.write_text(f"# TODO\n\n- [ ] Mine\n\n{requests_tail}\n{own}", encoding="utf-8")
@@ -617,7 +676,9 @@ def test_own_section_with_a_bold_first_line_after_the_requests_is_kept(tmp_path)
     own = "## My reading\n\n- **Long form**\n- [ ] finish the book\n"
     requests = f"# Shared Goals requests\n\n## member-one\n\n{_draft_section(_draft_item('d-1'))}\n\n"
     path = tmp_path / "Compass.md"
-    path.write_text(f"# Shared Goals\n\n## Faith (2d)\n\n{requests}{own}", encoding="utf-8")
+    path.write_text(
+        f"# Shared Goals\n\n## Faith (2d)\n\n{requests}{own}", encoding="utf-8"
+    )
     payload = _payload(_goal())
     payload["drafts"] = [_draft_item("d-1")]
 
@@ -638,11 +699,21 @@ def test_an_unreadable_note_ends_the_run_with_a_message(tmp_path, monkeypatch, c
     def cannot_write(*args, **kwargs):
         raise OSError("locked")
 
-    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal()))
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
+    )
     monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda p, payload, ui: 0)
     monkeypatch.setattr(compass_update, "update_compass_markdown", cannot_write)
     monkeypatch.setattr(
-        sys, "argv", ["compass-update.py", "--compass-path", str(path), "--env-file", str(tmp_path / ".env")]
+        sys,
+        "argv",
+        [
+            "compass-update.py",
+            "--compass-path",
+            str(path),
+            "--env-file",
+            str(tmp_path / ".env"),
+        ],
     )
 
     assert compass_update.main() == 1
@@ -680,7 +751,9 @@ def test_no_drafts_removes_a_stale_requests_section(tmp_path):
     assert "# Shared Goals requests archive\n" in text
     assert "An archived request, kept by the user." in text
     user_tail = "# Shared Goals requests archive"
-    assert EXISTING_FILE[EXISTING_FILE.index(user_tail) :] == text[text.index(user_tail) :]
+    assert (
+        EXISTING_FILE[EXISTING_FILE.index(user_tail) :] == text[text.index(user_tail) :]
+    )
 
 
 def test_resembling_requests_heading_is_user_content(tmp_path):
@@ -750,11 +823,16 @@ def test_digest_shares_one_requested_line_per_draft():
     ]
 
     lines = sgp.build_platform_lines(payload)
-    requested = [line for line in lines if line["title"].startswith("Requested instruction")]
+    requested = [
+        line for line in lines if line["title"].startswith("Requested instruction")
+    ]
 
     assert len(requested) == 2
     assert requested[0]["title"] == "Requested instruction — A Goal (member-one)"
-    assert requested[0]["body"] == "Start with one short chapter: Write the chapter you know best, in one sitting."
+    assert (
+        requested[0]["body"]
+        == "Start with one short chapter: Write the chapter you know best, in one sitting."
+    )
     assert requested[1]["title"] == "Requested instruction — B Goal (member-one)"
 
 
@@ -767,13 +845,20 @@ def test_digest_has_no_requested_line_without_drafts():
 
 
 def test_create_contract_posts_the_join_request(platform):
-    response = sgp.create_contract("sg-x", dimension="mind", cadence="weekly", time_minutes=30)
+    response = sgp.create_contract(
+        "sg-x", dimension="mind", cadence="weekly", time_minutes=30
+    )
     assert response == {"ok": True}
     method, url = platform[-1][0], platform[-1][2]
     body = platform[-1][1]
     assert method == "POST"
     assert url == "https://sg.example/api/v1/goals/sg-x/contracts"
-    assert body == {"cadence": "weekly", "time_minutes": 30, "dimension": "mind", "user_approved": True}
+    assert body == {
+        "cadence": "weekly",
+        "time_minutes": 30,
+        "dimension": "mind",
+        "user_approved": True,
+    }
 
 
 def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkeypatch):
@@ -795,7 +880,9 @@ def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkey
     calls: list[tuple] = []
 
     def fake_urlopen(request, timeout=0):
-        calls.append((request.method, json.loads(request.data or b"null"), request.full_url))
+        calls.append(
+            (request.method, json.loads(request.data or b"null"), request.full_url)
+        )
         return _FakeResponse(200, {"ok": True})
 
     monkeypatch.setattr(sgp, "urlopen", fake_urlopen)
@@ -846,7 +933,12 @@ def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkey
     posts = [c for c in calls if c[0] == "POST"]
     assert len(posts) == 1
     assert posts[0][2] == "https://sg.example/api/v1/goals/sg-new/contracts"
-    assert posts[0][1] == {"cadence": "weekly", "time_minutes": 30, "dimension": "mind", "user_approved": True}
+    assert posts[0][1] == {
+        "cadence": "weekly",
+        "time_minutes": 30,
+        "dimension": "mind",
+        "user_approved": True,
+    }
     # A successful join goes through the REAL writer (only `update_compass_markdown`
     # fakes are accepted — a stubbed writer would hide the new goal), so the
     # file written before the questions shows the goal the join created.
@@ -865,7 +957,9 @@ def test_main_join_rejected_prints_error_and_exits_1(tmp_path, monkeypatch, caps
     monkeypatch.setattr(compass_update, "Console", None)
 
     def fake_urlopen(request, timeout=0):
-        raise HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(b"goal is not joinable"))
+        raise HTTPError(
+            request.full_url, 403, "Forbidden", {}, io.BytesIO(b"goal is not joinable")
+        )
 
     monkeypatch.setattr(sgp, "urlopen", fake_urlopen)
     monkeypatch.setattr(sgp, "load_env_file", lambda: None)
@@ -877,7 +971,17 @@ def test_main_join_rejected_prints_error_and_exits_1(tmp_path, monkeypatch, caps
     monkeypatch.setattr(
         sys,
         "argv",
-        ["compass-update.py", "--compass-path", str(path), "join", "sg-x", "--dimension", "mind", "--cadence", "weekly"],
+        [
+            "compass-update.py",
+            "--compass-path",
+            str(path),
+            "join",
+            "sg-x",
+            "--dimension",
+            "mind",
+            "--cadence",
+            "weekly",
+        ],
     )
 
     assert compass_update.main() == 1
@@ -906,9 +1010,21 @@ def test_main_join_without_terminal_requires_dimension_and_cadence(monkeypatch, 
     # Simulate a pipe by patching isatty on the module's stdin object (see the
     # tty test for why replacing `sys.stdin` wholesale is fragile here).
     monkeypatch.setattr(sgp.sys.stdin, "isatty", NotATty.isatty)
-    monkeypatch.setattr(compass_update.sys.stdin, "isatty", NotATty.isatty, raising=False)
     monkeypatch.setattr(
-        sys, "argv", ["compass-update.py", "--compass-path", "/tmp/Compass.md", "join", "sg-x", "--cadence", "weekly"]
+        compass_update.sys.stdin, "isatty", NotATty.isatty, raising=False
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "compass-update.py",
+            "--compass-path",
+            "/tmp/Compass.md",
+            "join",
+            "sg-x",
+            "--cadence",
+            "weekly",
+        ],
     )
 
     assert compass_update.main() == 1
@@ -919,7 +1035,15 @@ def test_main_join_without_terminal_requires_dimension_and_cadence(monkeypatch, 
     monkeypatch.setattr(
         sys,
         "argv",
-        ["compass-update.py", "--compass-path", "/tmp/Compass.md", "join", "sg-x", "--dimension", "mind"],
+        [
+            "compass-update.py",
+            "--compass-path",
+            "/tmp/Compass.md",
+            "join",
+            "sg-x",
+            "--dimension",
+            "mind",
+        ],
     )
     assert compass_update.main() == 1
     err = capsys.readouterr().err
@@ -959,16 +1083,28 @@ def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
     # replacing stdin would leave that restoration dangling.
     monkeypatch.setattr(sgp.sys.stdin, "isatty", lambda: True, raising=False)
 
-    payload = _payload({"goal_id": "sg-new", "goal_title": "New Goal", "next_step_text": "First step"})
+    payload = _payload(
+        {"goal_id": "sg-new", "goal_title": "New Goal", "next_step_text": "First step"}
+    )
     monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: payload)
     monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
     monkeypatch.setattr(
-        sys, "argv", ["compass-update.py", "--compass-path", str(path), "join", "sg-new"]
+        sys,
+        "argv",
+        ["compass-update.py", "--compass-path", str(path), "join", "sg-new"],
     )
 
     assert compass_update.main() == 0
-    assert any("dimension" in e and "faith | will | feeling | mind" in e for e in events if e.startswith("ask:"))
-    assert any("cadence" in e and "daily | weekly | monthly | occasionally" in e for e in events if e.startswith("ask:"))
+    assert any(
+        "dimension" in e and "faith | will | feeling | mind" in e
+        for e in events
+        if e.startswith("ask:")
+    )
+    assert any(
+        "cadence" in e and "daily | weekly | monthly | occasionally" in e
+        for e in events
+        if e.startswith("ask:")
+    )
     first_send = min(i for i, e in enumerate(events) if e.startswith("send:"))
     assert all(e.startswith("ask:") for e in events[:first_send])
     assert "https://sg.example/api/v1/goals/sg-new/contracts" in events[first_send]
@@ -988,8 +1124,16 @@ def test_compass_path_defaults_to_the_vault_of_the_env_file(tmp_path, monkeypatc
         encoding="utf-8",
     )
     monkeypatch.delenv("OBSIDIAN_VAULT_PATH", raising=False)
-    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: {"dimensions": [], "drafts": []})
-    monkeypatch.setattr(sys, "argv", ["compass-update.py", "--env-file", str(env), "--no-sync-completed"])
+    monkeypatch.setattr(
+        compass_update,
+        "fetch_platform_shared_goals",
+        lambda: {"dimensions": [], "drafts": []},
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["compass-update.py", "--env-file", str(env), "--no-sync-completed"],
+    )
 
     assert compass_update.main() == 0
     assert (vault / "Compass.md").exists()

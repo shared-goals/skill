@@ -4,8 +4,16 @@ import pytest
 
 
 def pytest_addoption(parser):
-    parser.addoption("--live", action="store_true", help="Run tests marked live using local configuration")
-    parser.addoption("--boundary-script", metavar="PATH", help="Test one explicitly selected local area script")
+    parser.addoption(
+        "--live",
+        action="store_true",
+        help="Run tests marked live using local configuration",
+    )
+    parser.addoption(
+        "--boundary-script",
+        metavar="PATH",
+        help="Test one explicitly selected local area script",
+    )
 
 
 def pytest_configure(config):

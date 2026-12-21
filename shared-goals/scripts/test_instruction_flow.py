@@ -381,7 +381,7 @@ def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_pa
     assert sgp.sync_compass_tasks(path, payload, ui) == 1
 
     kinds = [kind for kind, _ in ui.events]
-    goal_ask_at = ui.events.index(("ask", "Create commit for this goal?"))
+    goal_ask_at = ui.events.index(("ask", "Create this Commit?"))
     draft_asks = [
         i
         for i, (kind, text) in enumerate(ui.events)
@@ -400,6 +400,56 @@ def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_pa
     )
     for i in draft_asks:
         assert ui.events[i - 1] == ("note", expected_note)
+
+
+def test_a_ticked_line_starts_the_flow_and_the_decision_comes_last(platform, tmp_path):
+    """A tick says that the person wants a Commit, so the flow starts without
+    asking permission. It asks for the time and the happy moment, shows the
+    preview, and asks whether to create the Commit only when the whole Commit
+    can be read. A no at that point sends nothing and goes on to the drafts."""
+    path = tmp_path / "Compass.md"
+    _write_compass(path, "- [x] Wrote a draft.", "- [ ] Rewrite the opening.")
+    payload = _payload(_goal())
+    payload["drafts"] = [_draft_item("d-1")]
+
+    class OrderUI(FakeUI):
+        def __init__(self, answer):
+            super().__init__(answer)
+            self.events: list[tuple[str, str]] = []
+
+        def show_completed(self, goal_title, goal_tag, completed, incomplete):
+            self.events.append(("show", goal_title))
+
+        def optional_minutes(self, goal_title, *, default=None):
+            self.events.append(("minutes", goal_title))
+            return 10
+
+        def happy_moment(self, goal_title):
+            self.events.append(("happy", goal_title))
+
+        def commit_field_preview(self, goal_title, *, done, next_step):
+            self.events.append(("preview", goal_title))
+            return done, next_step
+
+        def yes_no(self, prompt, default=True):
+            self.events.append(("ask", prompt))
+            return self.answer
+
+    ui = OrderUI(answer=False)
+    assert sgp.sync_compass_tasks(path, payload, ui) == 0
+
+    # No question before the preview; the decision comes after it.
+    asks = [i for i, (kind, _) in enumerate(ui.events) if kind == "ask"]
+    preview_at = ui.events.index(("preview", "Writing"))
+    assert asks and all(i > preview_at for i in asks)
+    assert ("minutes", "Writing") in ui.events[:preview_at]
+    assert ("happy", "Writing") in ui.events[:preview_at]
+    assert [text for kind, text in ui.events if kind == "ask"] == [
+        "Create this Commit?",
+        "Publish draft Instruction 'Start with one short chapter' to the member?",
+    ]
+    # A no at the decision sends no Commit.
+    assert all("commits" not in call[2] for call in platform)
 
 
 def test_draft_questions_do_not_depend_on_a_goal_in_the_file(platform, tmp_path):
@@ -430,7 +480,7 @@ def test_no_drafts_asks_nothing(platform, tmp_path):
 
     ui = FakeUI(answer=True)
     assert sgp.sync_compass_tasks(path, _payload(_goal()), ui) == 1
-    assert ui.questions == ["Create commit for this goal?"]
+    assert ui.questions == ["Create this Commit?"]
     assert all(call[0] != "PATCH" for call in platform)
 
 

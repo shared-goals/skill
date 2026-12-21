@@ -871,12 +871,6 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
             list(goal["incomplete"]),
         )
 
-        if not ui.yes_no("Create commit for this goal?"):
-            # A declined completed-commit offer still leaves the goal's
-            # user-added lines on the table: move them out of the goal block.
-            move_list.extend(user_added.get(goal_id, []))
-            continue
-
         minutes = ui.optional_minutes(goal["goal_title"], default=None)
         happy_moment = ui.happy_moment(goal["goal_title"])
         done = "\n".join(goal["completed"]).strip()
@@ -884,6 +878,14 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
         done, next_step = ui.commit_field_preview(
             goal["goal_title"], done=done, next_step=next_step
         )
+
+        # The tick said that the person wants a Commit; the question comes
+        # here and not before, when the whole Commit can be read.
+        if not ui.yes_no("Create this Commit?"):
+            # No Commit: the goal's user-added lines still leave the goal
+            # block, and the flow goes on to the next goal or draft.
+            move_list.extend(user_added.get(goal_id, []))
+            continue
 
         # A ticked Instruction is completed by this report Commit: the Commit
         # refers to the first such Instruction instead of the compass digest.

@@ -113,9 +113,11 @@ section.
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
   `# Quick Tasks` and is never dropped silently.
-- A ticked line becomes a report Commit after a question; a Commit refers to
-  one Instruction at most (`source_ref`), so ticking two Instructions at once
-  completes only the first.
+- A ticked line starts the Commit flow without a permission question: the
+  routine asks for the minutes and a happy moment, shows the Commit, and
+  asks whether to create it only when the whole Commit can be read. A Commit
+  refers to one Instruction at most (`source_ref`), so ticking two
+  Instructions at once completes only the first.
 - A published Instruction is a step line under the member's goal. Kept in the
   plan it is accepted; ticked it is completed; deleted nothing is sent.
 - The partner owner's requested drafts sit in `# Shared Goals requests`, one

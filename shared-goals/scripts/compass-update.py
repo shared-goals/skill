@@ -104,12 +104,11 @@ class RichUI:
         Callers pick the blank semantics: the report flow passes None (skip),
         the planning flow passes 1 (a plan is worth one minute).
         """
-        hint = "(blank to skip)" if default is None else f"(blank = {default})"
+        tail = " (blank to skip)" if default is None else f" (blank = {default})"
+        hint = f"Minutes spent on '{goal_title}'{tail}"
         if IntPrompt is not None:
             assert self.console is not None
-            raw = Prompt.ask(
-                f"Minutes for '{goal_title}' {hint}", default="", console=self.console
-            )
+            raw = Prompt.ask(hint, default="", console=self.console)
             raw = raw.strip()
             if not raw:
                 return default
@@ -124,7 +123,7 @@ class RichUI:
             return max(0, value)
 
         while True:
-            raw = input(f"Minutes for '{goal_title}' {hint}: ").strip()
+            raw = input(hint + ": ").strip()
             if not raw:
                 return default
             try:
@@ -157,24 +156,24 @@ class RichUI:
         next_step: str | None,
     ) -> tuple[str, str | None]:
         if self.console and Table is not None:
-            table = Table(title=f"Commit Preview: {goal_title}")
+            table = Table(title=f"Commit for '{goal_title}'")
             table.add_column("Field", style="cyan", no_wrap=True)
             table.add_column("Value", style="white")
-            table.add_row("done", done or "(empty)")
-            table.add_row("next_step", next_step or "(none)")
+            table.add_row("Done", done or "(empty)")
+            table.add_row("Next steps", next_step or "(none)")
             self.console.print(table)
         else:
             print("-" * 60)
-            print(f"Commit preview for '{goal_title}':")
+            print(f"The Commit to create for '{goal_title}':")
             print("-" * 60)
             print("done:")
             print((done or "(empty)").strip())
             print()
-            print("next step:")
+            print("next steps:")
             print((next_step or "(none)").strip())
             print("-" * 60)
 
-        if self.yes_no("Edit done value?", default=False):
+        if self.yes_no("Edit 'Done'?", default=False):
             if Prompt is not None:
                 assert self.console is not None
                 raw = Prompt.ask(
@@ -185,7 +184,7 @@ class RichUI:
             if raw:
                 done = raw
 
-        if self.yes_no("Edit next step value?", default=False):
+        if self.yes_no("Edit 'Next steps'?", default=False):
             if Prompt is not None:
                 assert self.console is not None
                 raw = Prompt.ask(
@@ -211,14 +210,14 @@ class RichUI:
         incomplete: list[str],
     ) -> None:
         if self.console and Table is not None:
-            table = Table(title=f"Completed Tasks: {goal_title} {goal_tag}")
+            table = Table(title=f"Ticked in '{goal_title}' {goal_tag}")
             table.add_column("Done")
             for item in completed:
                 table.add_row(item)
             self.console.print(table)
             return
         print()
-        print(f"Completed tasks for {goal_title} {goal_tag}:")
+        print(f"Ticked in {goal_title} {goal_tag}:")
         for item in completed:
             print(f"- {item}")
 

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for the .env reader/upserter (env_file.py).
 
 The contract this module exists to serve: a workplace `.env` is user-owned, so

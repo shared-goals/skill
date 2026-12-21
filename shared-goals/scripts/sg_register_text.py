@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Register, clear or list a member's public text on the Shared Goals platform.
 
 Public-text registration is one nullable instance column (`users.public_repo`),

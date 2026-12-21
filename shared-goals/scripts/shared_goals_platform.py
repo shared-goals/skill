@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared Shared-Goals platform helpers for status/update scripts."""
 
 from __future__ import annotations

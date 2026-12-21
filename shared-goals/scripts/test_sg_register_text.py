@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for public-text registration: platform client + `sg_register_text.py`.
 
 Everything here is network-free: `urlopen` in the platform client is replaced by
@@ -404,7 +403,7 @@ class TestCliValidation:
 
     def test_overlong_repo_url_exits_2_without_http(self, monkeypatch):
         long_url = "https://git.test/" + "x" * 512
-        code, out, recorder = _run(
+        code, _out, recorder = _run(
             monkeypatch,
             ["--repo", long_url, "--base-url", BASE_URL, "--key-id", KEY_ID],
             Recorder(PROFILE),

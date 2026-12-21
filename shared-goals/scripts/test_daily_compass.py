@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Small unittest suite for pure daily-compass logic."""
 
 from __future__ import annotations
@@ -559,7 +558,8 @@ class DailyCompassPureTests(unittest.TestCase):
                 ),
                 mock.patch.object(
                     module, "execute_area_signal_task", side_effect=fake_execute
-                ),self.assertRaises(SystemExit)
+                ),
+                self.assertRaises(SystemExit),
             ):
                 module.run_area_signal_batch(
                     runtime, logger, "", "", module.CompassCallState()
@@ -1196,7 +1196,7 @@ Ignore.
         )
 
     def test_sanitize_strips_chat_banner_lines_before_payload(self) -> None:
-        raw = '↪ restored workspace dir: /Users/example/.hermes/scripts\nWarning: Unknown toolsets: messaging\n{"area": {}}'
+        raw = '↪ restored workspace dir: /home/user/.hermes/scripts\nWarning: Unknown toolsets: messaging\n{"area": {}}'
         self.assertEqual(shared.sanitize_hermes_output(raw), '{"area": {}}')
 
     def test_model_defaults_to_general_auxiliary_model(self) -> None:

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Hunger ranking (T-RANK-1..4)."""
 
 from __future__ import annotations

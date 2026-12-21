@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Read and upsert a workplace `.env` file without disturbing the rest of it.
 
 The `.env` next to a text workplace is user-owned: it holds the platform URL,

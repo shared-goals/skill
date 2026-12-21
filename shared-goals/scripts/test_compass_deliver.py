@@ -59,8 +59,10 @@ def test_failed_send_continues_and_errors_reach_status() -> None:
     assert sent == [
         "Calendar content",
         "Mail content",
-        "Daily Compass sent 1/2 area messages: Mail | errors: Calendar: Telegram send failed for "
-        "area 'Calendar': bot blocked",
+        (
+            "Daily Compass sent 1/2 area messages: Mail | errors: Calendar: Telegram send failed for "
+            "area 'Calendar': bot blocked"
+        ),
     ]
     assert run.call_count == 3
 

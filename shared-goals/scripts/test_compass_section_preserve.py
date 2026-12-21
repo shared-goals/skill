@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for Compass.md section preservation and quick-task planning commits.
 
 Importable standalone: ``uv run pytest test_compass_section_preserve.py -q``
@@ -13,6 +12,7 @@ import sys
 import tempfile
 import types
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -122,7 +122,9 @@ def _dimension(
 
 
 def _shared_goals_section(*blocks: list[str]) -> str:
-    return "\n".join(["# Shared Goals", "", *sum(blocks, []), ""])
+    return "\n".join(
+        ["# Shared Goals", "", *[line for block in blocks for line in block], ""]
+    )
 
 
 # --- file bodies, built from the goal specs above -----------------------------
@@ -187,7 +189,7 @@ def _payload_with_contract() -> dict:
 
 # Representative Compass.md: preamble, generated sections (stale content), and
 # three user-owned sections around/below them.
-EXISTING_FILE = "\n".join(
+EXISTING_FILE = "\n".join(  # noqa: FLY002
     [
         "# My Compass",
         "",
@@ -281,7 +283,7 @@ def test_missing_generated_heading_is_inserted_before_first_user_section() -> No
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "Compass.md"
         path.write_text(
-            "\n".join(
+            "\n".join(  # noqa: FLY002
                 [
                     "Preamble text.",
                     "",
@@ -402,7 +404,7 @@ def test_resembling_user_heading_is_preserved() -> None:
 # Task 2 — parse: incomplete-only goals
 # ---------------------------------------------------------------------------
 
-SHARED_GOALS_WITH_USER_LINE = "\n".join(
+SHARED_GOALS_WITH_USER_LINE = "\n".join(  # noqa: FLY002
     [
         "# Shared Goals",
         "",
@@ -430,7 +432,7 @@ SHARED_GOALS_WITH_USER_LINE = "\n".join(
     ]
 )
 
-SHARED_GOALS_COMPLETED_CLEAN = "\n".join(
+SHARED_GOALS_COMPLETED_CLEAN = "\n".join(  # noqa: FLY002
     [
         "# Shared Goals",
         "",
@@ -1160,7 +1162,7 @@ def test_main_keeps_none_payload_error_path() -> None:
     assert rc == 1
 
 
-PLANNING_ONLY_GOAL_FILE = "\n".join(
+PLANNING_ONLY_GOAL_FILE = "\n".join(  # noqa: FLY002
     [
         "# Shared Goals",
         "",
@@ -1248,8 +1250,8 @@ def test_rich_ui_optional_minutes_blank_resolves_to_default() -> None:
     class PromptStub:
         """`Prompt.ask` stand-in: returns `answer`, records prompt + default."""
 
-        answer = ""
-        calls: list[dict] = []
+        answer: ClassVar[str] = ""
+        calls: ClassVar[list[dict]] = []
 
         @classmethod
         def ask(cls, prompt, default=None, console=None, **kwargs):
@@ -1312,16 +1314,18 @@ def test_rich_ui_optional_minutes_blank_resolves_to_default() -> None:
         # With rich installed the adapter never reaches input(); the Rich branch
         # above is the live one, so skip rather than fake an unreachable path.
         return
-    with mock.patch.object(builtins, "input", lambda prompt="": ""):
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert (
-                compass_update.RichUI(console).optional_minutes("Finance", default=1)
-                == 1
-            )
-            assert compass_update.RichUI(console).optional_minutes("Finance") is None
-    with mock.patch.object(builtins, "input", lambda prompt="": "7"):
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert (
-                compass_update.RichUI(console).optional_minutes("Finance", default=1)
-                == 7
-            )
+    with (
+        mock.patch.object(builtins, "input", lambda prompt="": ""),
+        contextlib.redirect_stdout(io.StringIO()),
+    ):
+        assert (
+            compass_update.RichUI(console).optional_minutes("Finance", default=1) == 1
+        )
+        assert compass_update.RichUI(console).optional_minutes("Finance") is None
+    with (
+        mock.patch.object(builtins, "input", lambda prompt="": "7"),
+        contextlib.redirect_stdout(io.StringIO()),
+    ):
+        assert (
+            compass_update.RichUI(console).optional_minutes("Finance", default=1) == 7
+        )

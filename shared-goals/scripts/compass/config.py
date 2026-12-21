@@ -39,7 +39,8 @@ def build_skill_index(*skills_roots: Path) -> dict[str, Path]:
 def load_area_config(path: Path) -> AreaConfig:
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(raw, dict):
-        raise ValueError("area file is not a mapping")
+        # ValueError is the contract here: callers catch (ValidationError, ValueError).
+        raise ValueError("area file is not a mapping")  # noqa: TRY004
     return AreaConfig.model_validate({"name": path.stem, **raw, "key": path.stem})
 
 

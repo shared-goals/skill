@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared helpers for Daily Compass runtime and area contract tests."""
 
 from __future__ import annotations
@@ -113,6 +112,9 @@ def run_hermes_python(code: str, timeout: int = 30) -> tuple[int, str, str] | No
             capture_output=True,
             text=True,
             timeout=timeout,
+            # Not check=True: the returncode is handed back to callers, which
+            # decide what a non-zero exit means.
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return 124, "", f"hermes python timed out after {timeout}s"
@@ -298,7 +300,7 @@ def hunger_days(last_fed_at: Any) -> str:
     if not text:
         return "never"
     try:
-        ts = datetime.fromisoformat(text.replace("Z", "+00:00"))
+        ts = datetime.fromisoformat(text)
     except ValueError:
         return "never"
     if ts.tzinfo is None:

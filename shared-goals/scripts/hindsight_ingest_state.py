@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared state helpers for deterministic Hindsight ingest completion."""
 
 from __future__ import annotations

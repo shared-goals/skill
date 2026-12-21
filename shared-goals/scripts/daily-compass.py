@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared Goals Daily Compass runtime.
 
 Pipeline:
@@ -259,7 +258,9 @@ def log_json_response(logger: TraceLogger, label: str, json_text: str) -> None:
         else:
             body = normalize_text(json_text)
             logger.output(body)
-    except Exception:
+    except Exception:  # noqa: BLE001
+        # Anything the pretty-printer raises falls back to the plain text body:
+        # logging must never fail the run.
         body = normalize_text(json_text)
         logger.output(body)
     logger.blank_line()
@@ -362,17 +363,19 @@ def parse_dimensions_order() -> list[str]:
 
 
 def validate_runtime_or_raise(runtime: dict[str, Any]) -> None:
+    # ValueError is the contract here: main() catches ValueError around this call
+    # and renders the schema-error fallback, so every check below keeps it.
     if not isinstance(runtime, dict):
-        raise ValueError("runtime_not_dict")
+        raise ValueError("runtime_not_dict")  # noqa: TRY004
     dimensions = runtime.get("dimensions")
     if not isinstance(dimensions, list) or not dimensions:
         raise ValueError("runtime_compass_dimensions_invalid")
     areas = runtime.get("areas")
     if not isinstance(areas, list):
-        raise ValueError("runtime_areas_not_list")
+        raise ValueError("runtime_areas_not_list")  # noqa: TRY004
     for area in areas:
         if not isinstance(area, dict):
-            raise ValueError("runtime_area_not_dict")
+            raise ValueError("runtime_area_not_dict")  # noqa: TRY004
         if not str(area.get("key", "")).strip():
             raise ValueError("runtime_area_key_missing")
         if not str(area.get("name", "")).strip():
@@ -383,10 +386,10 @@ def validate_runtime_or_raise(runtime: dict[str, Any]) -> None:
             raise ValueError("runtime_area_status_invalid")
         lines = area.get("lines")
         if not isinstance(lines, list):
-            raise ValueError("runtime_area_lines_not_list")
+            raise ValueError("runtime_area_lines_not_list")  # noqa: TRY004
         for line in lines:
             if not isinstance(line, dict):
-                raise ValueError("runtime_line_not_dict")
+                raise ValueError("runtime_line_not_dict")  # noqa: TRY004
             if not str(line.get("title", "")).strip():
                 raise ValueError("runtime_line_title_missing")
 
@@ -597,7 +600,9 @@ def run_hermes_raw(
                 extra_body=extra_body,
             )
             text = sanitize_hermes_output(extract_content_or_reasoning(response) or "")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
+        # A failed auxiliary call (provider error, timeout, import of the host's
+        # client) degrades to an [ERR:...] marker instead of aborting the run.
         elapsed = monotonic() - started
         logger.log(
             f"Stateless auxiliary call failed: label={label} elapsed={elapsed:.1f}s error={exc!r}"
@@ -731,7 +736,9 @@ def run_shared_goals_signal(
     try:
         try:
             recall = run_hindsight_recall(recall_query, task, logger)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
+            # The recall is optional: whatever the bank raises, the signal job
+            # continues with no memories.
             logger.log(
                 f"Hindsight recall unavailable; synthesizing without memories: {exc!r}"
             )
@@ -789,7 +796,9 @@ def run_shared_goals_signal(
             ok=True,
             advice=advice,
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
+        # One area's synthesis failure only marks that area as failed (ok=False);
+        # the compass run goes on with the rest.
         logger.log(f"Shared Goals recall/synthesis failed: {exc!r}")
         updated_area = hydrate_boundary_area(task.area)
         updated_area["lines"] = [dict(selected_line)]
@@ -1103,7 +1112,8 @@ def send_error_output(text: str, logger: TraceLogger) -> None:
         executable = hermes_executable()
         send_telegram_text(executable, clamp_message_body(text), "error output")
         logger.log("error output delivered to telegram")
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
+        # Best-effort delivery: a failed Telegram send is only logged, never raised.
         logger.log(f"error output delivery failed: {exc}")
 
 

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Install a Terminal-plugin profile into an Obsidian vault.
 
 Writes (or upserts) one user profile in

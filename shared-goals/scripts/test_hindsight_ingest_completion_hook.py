@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for deterministic Hindsight ingest completion hook flow."""
 
 from __future__ import annotations

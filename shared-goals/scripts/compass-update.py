@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Interactive Compass updater with Rich UI.
 
 This script updates Compass.md with platform Shared Goals data and can optionally
@@ -20,11 +19,13 @@ from shared_goals_platform import (
     update_compass_markdown,
 )
 
-try:
+try:  # pragma: no cover - graceful fallback when rich is absent
     from rich.console import Console
     from rich.prompt import Confirm, IntPrompt, Prompt
     from rich.table import Table
-except Exception:  # pragma: no cover - graceful fallback when rich is absent.
+except Exception:  # noqa: BLE001
+    # when rich is absent: an unusable rich (import error, or a broken install
+    # raising on import) leaves the plain input()/print() UI in place.
     Console = None
     Confirm = None
     IntPrompt = None
@@ -364,9 +365,8 @@ def main() -> int:
         print(HELP_TEXT)
         return 0
 
-    if args.command == "join":
-        if not _run_join(args, RichUI(console)):
-            return 1
+    if args.command == "join" and not _run_join(args, RichUI(console)):
+        return 1
 
     if args.compass_path:
         requested_path = Path(args.compass_path).expanduser()

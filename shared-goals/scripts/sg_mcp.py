@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared Goals MCP server: lets an agent work with the platform from a chat.
 
 Speaks JSON-RPC 2.0 over stdin/stdout (one message per line) and implements
@@ -436,7 +435,9 @@ def main() -> int:
                     ),
                 }
             )
-        except Exception as exc:  # report the error to the client and keep serving
+        except Exception as exc:  # noqa: BLE001
+            # report the error to the client and keep serving: any failure in
+            # handling one request becomes a JSON-RPC error reply, not a crash.
             _write(
                 {
                     "jsonrpc": "2.0",

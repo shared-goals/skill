@@ -71,6 +71,9 @@ def run_boundary(script: Path, env: dict[str, str]) -> tuple[int, str, str]:
         timeout=BOUNDARY_SCRIPT_TIMEOUT_SECONDS,
         env=child_env,
         stdin=subprocess.DEVNULL,
+        # Not check=True: the returncode is returned to the caller, which reports
+        # a non-zero exit through pytest.fail.
+        check=False,
     )
     return proc.returncode, proc.stdout, proc.stderr
 
@@ -159,14 +162,17 @@ def test_urlopen_calls_have_timeout(script):
     tree = ast.parse(source)
     offenders = []
     for call in _walk_calls(tree):
-        if _call_name(call) in {"urlopen", "open"} and not _kw(call, "timeout"):
-            # urllib opener.open(...) / urlopen(...) need explicit timeout
-            if (
+        # urllib opener.open(...) / urlopen(...) need explicit timeout
+        if (
+            _call_name(call) in {"urlopen", "open"}
+            and not _kw(call, "timeout")
+            and (
                 isinstance(call.func, ast.Attribute)
                 and call.func.attr == "open"
                 or _call_name(call) == "urlopen"
-            ):
-                offenders.append(call.lineno)
+            )
+        ):
+            offenders.append(call.lineno)
     assert not offenders, f"urlopen/open without timeout at lines {offenders}"
 
 
@@ -180,11 +186,13 @@ def test_no_bare_ssh_subprocess(script):
         if _call_name(call) != "run":
             continue
         for arg in call.args:
-            if isinstance(arg, ast.List):
-                first = arg.elts[0] if arg.elts else None
-                if isinstance(first, ast.Constant) and first.value == "ssh":
-                    if "BatchMode" not in ast.unparse(call):
-                        pytest.fail(
-                            f"SSH without BatchMode at line {call.lineno}",
-                            pytrace=False,
-                        )
+            first = arg.elts[0] if isinstance(arg, ast.List) and arg.elts else None
+            if (
+                isinstance(first, ast.Constant)
+                and first.value == "ssh"
+                and "BatchMode" not in ast.unparse(call)
+            ):
+                pytest.fail(
+                    f"SSH without BatchMode at line {call.lineno}",
+                    pytrace=False,
+                )

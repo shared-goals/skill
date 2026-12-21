@@ -67,7 +67,8 @@ def resolve_endpoint(
     name = provider.split(":", 1)[1]
     entry = (config.get("providers") or {}).get(name)
     if not isinstance(entry, dict):
-        raise ValueError(f"custom provider '{name}' not found in providers")
+        # ValueError is the contract here: test_compass_llm asserts pytest.raises(ValueError).
+        raise ValueError(f"custom provider '{name}' not found in providers")  # noqa: TRY004
     key_env = str(entry.get("key_env") or "").strip()
     return Endpoint(
         base_url=str(entry.get("api") or "").rstrip("/"),

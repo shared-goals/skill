@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for the Shared Goals MCP server (scripts/sg_mcp.py).
 
 The contract under test: the server speaks MCP over stdio with the standard

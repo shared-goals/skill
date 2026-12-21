@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Failure isolation for boundary collection (T-FAIL-1)."""
 
 from __future__ import annotations

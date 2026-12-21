@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared Goals onboarding: ask for what `.env` lacks, save it, wire the vault.
 
 This is the whole interactive half of `make install`. It used to be ~40 lines of
@@ -217,7 +216,9 @@ def install_terminal_profile(
     if runner is None:
         import subprocess
 
-        done = subprocess.run(cmd, capture_output=True, text=True)
+        # check=False: the exit code is inspected below and turned into an
+        # OnboardingError with the captured output, so no exception is wanted here.
+        done = subprocess.run(cmd, capture_output=True, text=True, check=False)
         code = int(done.returncode)
         text = (done.stdout or "") + (done.stderr or "")
     else:

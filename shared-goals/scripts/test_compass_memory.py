@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Read-only memory adapter (T-MEM-1, T-LLM-3)."""
 
 from __future__ import annotations
@@ -129,9 +128,13 @@ def test_open_memory_reader_takes_the_address_from_the_environment(
     assert seen["base_url"] == "https://bank.example"
 
     monkeypatch.delenv("HINDSIGHT_API_URL")
-    with pytest.raises(RuntimeError, match="HINDSIGHT_API_URL"):
-        with open_memory_reader(config, timeout=5):
-            pass
+    # The reader must fail on entry, so the missing-env RuntimeError escapes the
+    # `with` before its body runs.
+    with (
+        pytest.raises(RuntimeError, match="HINDSIGHT_API_URL"),
+        open_memory_reader(config, timeout=5),
+    ):
+        pass
 
 
 # T-LLM-3 ---------------------------------------------------------------------

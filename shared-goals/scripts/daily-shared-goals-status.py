@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared Goals platform boundary/status script.
 
 Prints boundary JSON for the `shared-goals` area. The interactive Compass

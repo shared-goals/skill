@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Behaviour-lock harness for the Daily Compass refactor (T-CON-1, T-RANK-*, T-REN-1).
 
 Strict xfails mark target behaviour not built yet; they flip to failures once fixed,

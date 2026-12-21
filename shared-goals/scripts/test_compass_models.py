@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Contract tests for compass.models and compass.config (T-CON-2..4)."""
 
 from __future__ import annotations

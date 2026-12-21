@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Draft Instructions for the members of one partner connector.
 
 A partner owner runs this job on a schedule (hourly is enough). For one
@@ -188,7 +187,9 @@ def _hermes_llm(partner: dict[str, Any]) -> Callable[[str], dict[str, Any]]:
         )
         instruction = json.loads(answer)
         if not isinstance(instruction, dict):
-            raise ValueError("The model did not return a JSON object")
+            # ValueError is the contract here: a wrong-shaped model answer stays a
+            # ValueError, as the job's error handling and callers expect.
+            raise ValueError("The model did not return a JSON object")  # noqa: TRY004
         return instruction
 
     return ask
@@ -229,11 +230,11 @@ def run(
     tags = tuple(partner["tags"])
     written = 0
     for item in items:
+        # A dead memory bank only costs the draft its reference Text: the
+        # drafting loop keeps going without it.
         try:
             experience = find_experience(experience_query(item), tags)
-        except (
-            Exception
-        ) as exc:  # read-only: the Text helps, its absence must not block
+        except Exception as exc:  # noqa: BLE001
             _log(
                 f"{partner_id}: memory bank unavailable ({exc}); drafting without the Text"
             )

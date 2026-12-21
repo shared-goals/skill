@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Pytest integration check for Shared Goals area contract.
 
 This test runs area-test.py as a subprocess and captures output so successful

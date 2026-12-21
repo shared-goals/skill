@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for Instructions in the compass routine (skill side of PLAN.md phase 5).
 
 The contract under test: a published Instruction is a step line under the
@@ -73,7 +72,7 @@ GOAL_HEAD = "- Writing #sg-writing hunger:2d"
 # A representative Compass.md carrying a stale `# Shared Goals requests`
 # section from an earlier run (plus a heading that merely resembles it, which
 # is user content and must stay). The generated parts are top-level sections.
-EXISTING_FILE = "\n".join(
+EXISTING_FILE = "\n".join(  # noqa: FLY002
     [
         "# My Compass",
         "",
@@ -301,7 +300,7 @@ def test_kept_instruction_is_accepted_with_a_planning_commit(platform, tmp_path)
     assert len(planning) == 1
     assert planning[0]["source_ref"] == "instruction:inst-1"
     assert planning[0]["next_step"] == INSTRUCTION["body"]
-    report = [b for m, b in methods if m == "POST" and b.get("kind") == "report"][0]
+    report = next(b for m, b in methods if m == "POST" and b.get("kind") == "report")
     assert report["done"] == "Wrote a draft."
     assert report["source_ref"].startswith("compass-update:sg-writing:")
 

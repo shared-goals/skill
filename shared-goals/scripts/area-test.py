@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Area compatibility test runner for Shared Goals Daily Compass.
 
 Usage:
@@ -183,6 +182,9 @@ def run_runtime_preflight_tests() -> tuple[bool, str]:
             capture_output=True,
             text=True,
             timeout=120,
+            # Not check=True: the run continues on a non-zero exit and reports
+            # the child's last output line as the preflight detail.
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return False, "test_daily_compass timeout"

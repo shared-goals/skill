@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Tests for the partner drafting job (scripts/partner_drafts.py).
 
 The contract under test: a partner owner runs the job hourly for one partner.

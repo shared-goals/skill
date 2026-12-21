@@ -107,9 +107,7 @@ def args_of(env_file, *flags, **kwargs):
     renamed or dropped flag shows up as a failure here instead of as an attribute
     error deep inside the flow. A list value repeats its flag (--default A --default B).
     """
-    argv = ["--env-file", str(env_file)]
-    for flag in flags:
-        argv.append(flag)
+    argv = ["--env-file", str(env_file), *flags]
     for key, value in kwargs.items():
         # CLI flag name, argparse's own rule: underscores become hyphens.
         flag = "--" + re.sub(r"_(?=[a-z])", "-", key, count=1)

@@ -332,7 +332,7 @@ def test_planning_only_goal_offers_to_accept_a_kept_instruction(platform, tmp_pa
 
 def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_path):
     """The draft questions are asked after every goal question, and each full
-    draft line is shown before its question — content first, question second.
+    draft is shown before its question — content first, question second.
 
     `platform` provides the terminal and the faked network; the goal has a
     completed line, so the commit flow asks its question too."""
@@ -365,9 +365,15 @@ def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_pa
     assert len(draft_asks) == 2
     assert all(goal_ask_at < i for i in draft_asks)
     assert draft_asks[-1] == max(i for i, kind in enumerate(kinds) if kind == "ask")
-    # Each draft line is shown right before its own question.
+    # Each draft is shown right before its own question, in the shape of the
+    # Compass.md item (member, goal, title, text) and without markdown marks.
+    expected_note = (
+        "member-one — Writing #sg-writing\n"
+        "  Start with one short chapter\n"
+        "    Write the chapter you know best, in one sitting."
+    )
     for i in draft_asks:
-        assert ui.events[i - 1] == ("note", sgp.requested_instruction_line(payload["drafts"][draft_asks.index(i)]))
+        assert ui.events[i - 1] == ("note", expected_note)
 
 
 def test_draft_questions_do_not_depend_on_a_goal_in_the_file(platform, tmp_path):
@@ -479,7 +485,7 @@ def test_shared_goals_is_a_top_level_section_with_dimensions_inside(tmp_path):
     assert text.endswith("# TODO\n\n- [ ] Mine\n")
 
 
-def test_requests_are_grouped_by_member_before_shared_goals(tmp_path):
+def test_requests_are_grouped_by_member_after_shared_goals(tmp_path):
     """One `## <username>` group per member, in alphabetical order, each
     request a goal line with the draft indented under it. No checkbox. The
     `expected` block ends after the last group."""
@@ -515,9 +521,9 @@ def test_requests_are_grouped_by_member_before_shared_goals(tmp_path):
     assert expected.rstrip("\n") in text
     requests = text[text.index("# Shared Goals requests") : text.index("# Shared Goals\n")]
     assert "- [ ]" not in requests
-    # The requests section comes before the goals, and both above the user's
+    # The requests section comes after the goals, and both above the user's
     # own section.
-    assert text.index("# Shared Goals requests\n") < text.index("# Shared Goals\n") < text.index("## Day Notes")
+    assert text.index("# Shared Goals\n") < text.index("# Shared Goals requests\n") < text.index("## Day Notes")
 
 
 def test_request_block_collapses_every_part_to_one_line():
@@ -554,6 +560,29 @@ def test_requests_section_rerenders_byte_identically(tmp_path):
     sgp.update_compass_markdown(payload, path)
 
     assert path.read_bytes() == first
+
+
+def test_own_level_two_section_after_the_requests_is_kept(tmp_path):
+    """The requests section ends where a `##` heading of the user's own
+    begins: its first line is not a request item. Such a section is kept,
+    drafts or no drafts."""
+    requests_tail = "# Shared Goals requests\n\n## member-one\n\n- **Writing #sg-writing**\n"
+    own = "## Notes\n\n- [ ] A note of my own\n"
+    path = tmp_path / "Compass.md"
+    path.write_text(f"# TODO\n\n- [ ] Mine\n\n{requests_tail}\n{own}", encoding="utf-8")
+    payload = _payload(_goal())
+
+    sgp.update_compass_markdown(payload, path)  # no drafts: the section goes
+    text = path.read_text(encoding="utf-8")
+    assert own in text and "# Shared Goals requests" not in text
+    assert text.index("# Shared Goals\n") < text.index(own)
+
+    payload["drafts"] = [_draft_item("d-1")]
+    sgp.update_compass_markdown(payload, path)
+    text = path.read_text(encoding="utf-8")
+    assert _draft_section(_draft_item("d-1")) in text
+    assert own in text
+    assert text.index("# Shared Goals requests\n") < text.index(own)
 
 
 def test_no_drafts_removes_a_stale_requests_section(tmp_path):
@@ -605,10 +634,8 @@ def test_legacy_level_two_sections_are_migrated_in_place(tmp_path):
     sgp.update_compass_markdown(payload, path)
     text = path.read_text(encoding="utf-8")
 
-    assert text.startswith(
-        "# TODO\n\n- [ ] Mine\n\n# Shared Goals requests\n\n## member-one\n"
-    )
-    assert "# Shared Goals\n\n## Faith" in text
+    assert text.startswith("# TODO\n\n- [ ] Mine\n\n# Shared Goals\n\n## Faith")
+    assert "# Shared Goals requests\n\n## member-one\n" in text
     assert "\n## Shared Goals\n" not in text
     assert "Requested instructions" not in text
     assert "Draft Instruction" not in text

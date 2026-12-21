@@ -177,8 +177,8 @@ the note as it is:
 
 | Section | Content |
 |---|---|
-| `# Shared Goals requests` | While drafts exist: one `## <username>` group per member, each draft as a goal line with the draft indented under it. The section goes away when no draft is left. |
 | `# Shared Goals` | The owner's goals, one `##` heading per dimension, each goal with its next steps and published Instructions. |
+| `# Shared Goals requests` | While drafts exist: one `## <username>` group per member, each draft as a goal line with the draft indented under it. The section goes away when no draft is left. |
 | `# Quick Tasks` | The declined lines. The section is created when a note is first written. |
 
 A person's own sections are level-1 headings too (`# TODO`): a section

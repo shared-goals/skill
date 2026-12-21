@@ -106,16 +106,16 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 ## Compass.md
 
 `update_compass_markdown` is the only writer. It regenerates two top-level
-sections, `# Shared Goals requests` (while drafts exist, before the goals)
-and `# Shared Goals`; every other part of the note is kept in place. A
+sections, `# Shared Goals` and, while drafts exist, `# Shared Goals requests`
+after it; every other part of the note is kept in place. A
 person's own sections are level-1 headings too (`# TODO`): a level-2 heading
 written directly below a generated section is kept, but it reads as part of
 that section.
-- Order the generated sections so that a section with free-text sub-headings
-  (`## <username>`) ends at a known heading: it stands before the section
-  whose sub-headings are a fixed vocabulary (the dimensions). Reversed, a
-  `##` section of the person's own at the end of the note is indistinguishable
-  from a generated group and gets overwritten.
+- A generated section whose sub-headings are free text (`## <username>`)
+  ends at a known heading or at the first `##` heading that does not open a
+  request item: without that rule, a `##` section of the person's own at the
+  end of the note is indistinguishable from a generated group and gets
+  overwritten.
 - A heading-level change migrates the earlier writer's headings in place and
   keeps a reader for the old layout: the sync reads the file
   before the writer replaces it.

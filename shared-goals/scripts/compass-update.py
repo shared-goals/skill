@@ -356,7 +356,11 @@ def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
     except RuntimeError as exc:
         print(f"Join failed: {exc}", file=sys.stderr)
         return False
-    print(f"Joined {goal_id} ({dimension}, {cadence})")
+    print(
+        f"Joined #{goal_id} ({dimension}, {cadence}). The goal is in Compass.md: "
+        "write its first steps under it, then run `sg` again to offer them "
+        "as a planning Commit."
+    )
     return True
 
 

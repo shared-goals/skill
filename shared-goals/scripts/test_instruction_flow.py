@@ -1072,6 +1072,31 @@ def test_main_join_without_a_goal_id_says_how_to_name_it(tmp_path, monkeypatch, 
     assert "sg join sg-adoption" in err
 
 
+def test_a_goal_without_steps_is_written_and_its_first_typed_line_is_offered(
+    platform, tmp_path
+):
+    """A goal just joined has no Commit and so no next step: it is written as
+    a headline alone, and the first line the person types under it is offered
+    as a planning Commit."""
+    path = tmp_path / "Compass.md"
+    sgp.update_compass_markdown(_payload(_goal(next_step_text="")), path)
+
+    text = path.read_text(encoding="utf-8")
+    assert "- **Writing #sg-writing hunger:" in text
+    assert "- [ ]" not in text.split("# Shared Goals")[1].split("## Will")[0]
+
+    # The typed line goes right under the headline.
+    typed = text
+    head_end = typed.index("\n", typed.index("- **Writing #sg-writing")) + 1
+    typed = typed[:head_end] + "  - [ ] My first step #sg-writing\n" + typed[head_end:]
+    path.write_text(typed, encoding="utf-8")
+
+    ui = FakeUI(answer=True)
+    assert sgp.sync_compass_tasks(path, _payload(_goal(next_step_text="")), ui) == 1
+    body = next(call[1] for call in platform if "commits" in call[2])
+    assert (body["kind"], body["next_step"]) == ("planning", "My first step")
+
+
 def test_main_join_takes_the_members_usual_values_as_defaults(tmp_path, monkeypatch):
     """The values the member already uses most are the defaults of the two
     questions: a blank answer keeps them. With no Contract yet the cadence

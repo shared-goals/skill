@@ -20,6 +20,10 @@ the model of the platform, the scripts that talk to it, and the Compass routine.
   which is never committed.
 - The skill carries connector logic only. `sg` is the skill's command; the
   workplace repository only runs the setup through `make install`.
+- The README of this repository is the one home of what `sg` does and of the
+  Compass.md sections (`### Updating Compass.md`). A workplace README keeps
+  only what a person does there — `make install`, `sg` — and links to it;
+  a copy of the description drifts at the next change.
 - Scripts read three sections of this file by heading: keep `## Dimensions order`,
   `## Area signal` and `## Compass signal` where they are.
 
@@ -97,7 +101,7 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 |---|---|
 | `daily-compass.py` | The morning digest of the areas and the goals; `--send` delivers it. |
 | `daily-shared-goals-status.py` | Prints the goals as the platform reports them now; sends nothing. |
-| `compass-update.py` | The `sg` command: `sg` (the same as `sg compass`) writes Compass.md, then offers Commits and draft decisions; `sg join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
+| `compass-update.py` | The `sg` command: `sg` (the same as `sg compass`) offers Commits and draft decisions on the person's Compass.md, then writes it; `sg join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
 | `sg_mcp.py` | The platform as tools for a chat session. |
 | `partner_drafts.py` | The drafting job of a partner connector. |
 | `sg_register_text.py` | Registers, lists or removes a public text. |
@@ -116,12 +120,16 @@ that section.
   request item: without that rule, a `##` section of the person's own at the
   end of the note is indistinguishable from a generated group and gets
   overwritten.
-- A heading-level change migrates the earlier writer's headings in place and
-  keeps a reader for the old layout: the sync reads the file
-  before the writer replaces it.
+- A heading-level change migrates the earlier writer's headings in place.
+- A read error is not a missing note: bootstrap a new file only when it does
+  not exist, and leave a file that cannot be read as it is; a routine that
+  writes the file afterwards ends with a message that it was not updated,
+  never with a line of success.
 - Show a layout change as the real rendered text in chat and let the person
   name the headings; they stay short, with no word repeated in two headings.
-
+- A draft shown in the terminal keeps the Compass.md shape without markdown
+  marks (who asks and for which goal, then the title, then the text): the
+  person reads one item, not two wordings of it.
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
   `# Quick Tasks` and is never dropped silently.
@@ -139,8 +147,11 @@ that section.
   end: a helper's output reaches the person only through the order of calls
   in `main`, so a fix in the helper is invisible until the entry point calls
   it at the right moment.
-- Compass.md is written before the first question, and again when the routine
-  created Commits.
+- The commit flow reads Compass.md as the person left it BEFORE the file is
+  rendered, and the file is written after the flow, from the feed read again
+  when the routine created Commits. A render placed before the questions
+  rebuilds the goals from the platform and drops every ticked or typed line,
+  so nothing is left to offer as a Commit.
 
 ## Daily Compass
 
@@ -260,6 +271,13 @@ must run on every setup run, also when the values exist.
 
 - A change to what Compass.md shows is tested through `compass-update.py` and a
   test that reads the file when the routine is called.
+- After a change to the order of steps in `main`, assert that the person's own
+  lines reach the flow: a test written for the new order only (does the new
+  output appear?) passes while the lines are being dropped.
+- Before reporting a change to the writer, run the routine on a copy of the real
+  note and then a second time: the second run must give the same bytes, and the
+  person's own sections must equal the original. A hand-written fixture hides
+  layout cases a real note has.
 - Hunger is a number of days, so a test never asserts `hunger:Nd` by its value.
 - An interactive test forces a tty: without one the routine asks nothing and
   moves lines to `# Quick Tasks`. Build test files with the real writer; a

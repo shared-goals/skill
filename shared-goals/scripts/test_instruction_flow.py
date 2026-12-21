@@ -610,6 +610,61 @@ def test_own_level_two_section_after_the_requests_is_kept(tmp_path):
     assert text.index("# Shared Goals requests\n") < text.index(own)
 
 
+def test_own_section_with_a_bold_first_line_after_the_requests_is_kept(tmp_path):
+    """Only a line that names a goal with its tag opens a request item. A
+    section of the person's own that starts with any other bold bullet ends
+    the requests section and is kept."""
+    own = "## My reading\n\n- **Long form**\n- [ ] finish the book\n"
+    requests = f"# Shared Goals requests\n\n## member-one\n\n{_draft_section(_draft_item('d-1'))}\n\n"
+    path = tmp_path / "Compass.md"
+    path.write_text(f"# Shared Goals\n\n## Faith (2d)\n\n{requests}{own}", encoding="utf-8")
+    payload = _payload(_goal())
+    payload["drafts"] = [_draft_item("d-1")]
+
+    sgp.update_compass_markdown(payload, path)
+
+    text = path.read_text(encoding="utf-8")
+    assert own in text
+    assert _draft_section(_draft_item("d-1")) in text
+    assert text.index("# Shared Goals requests\n") < text.index(own)
+
+
+def test_an_unreadable_note_ends_the_run_with_a_message(tmp_path, monkeypatch, capsys):
+    """The run says that the note was not updated and fails; it never reports
+    an updated Compass.md for a note it could not read."""
+    path = tmp_path / "Compass.md"
+    path.write_text("- [ ] my own line\n", encoding="utf-8")
+
+    def cannot_write(*args, **kwargs):
+        raise OSError("locked")
+
+    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal()))
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda p, payload, ui: 0)
+    monkeypatch.setattr(compass_update, "update_compass_markdown", cannot_write)
+    monkeypatch.setattr(
+        sys, "argv", ["compass-update.py", "--compass-path", str(path), "--env-file", str(tmp_path / ".env")]
+    )
+
+    assert compass_update.main() == 1
+
+    assert "Compass.md not updated" in capsys.readouterr().err
+    assert "Compass.md updated" not in capsys.readouterr().out
+
+
+def test_a_note_that_cannot_be_read_is_not_overwritten(tmp_path, monkeypatch):
+    """A read error is not a missing note: the file is left as it is."""
+    path = tmp_path / "Compass.md"
+    path.write_text("- [ ] my own line\n", encoding="utf-8")
+
+    def cannot_read(self, *args, **kwargs):
+        raise PermissionError("locked")
+
+    monkeypatch.setattr(type(path), "read_text", cannot_read)
+
+    with pytest.raises(OSError):
+        sgp.update_compass_markdown(_payload(_goal()), path)
+
+
 def test_no_drafts_removes_a_stale_requests_section(tmp_path):
     """A `# Shared Goals requests` section left from an earlier run must not
     go stale: with no draft in the feed the whole section is removed."""
@@ -904,7 +959,7 @@ def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
     # replacing stdin would leave that restoration dangling.
     monkeypatch.setattr(sgp.sys.stdin, "isatty", lambda: True, raising=False)
 
-    payload = _payload(joined := {"goal_id": "sg-new", "goal_title": "New Goal", "next_step_text": "First step"})
+    payload = _payload({"goal_id": "sg-new", "goal_title": "New Goal", "next_step_text": "First step"})
     monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: payload)
     monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
     monkeypatch.setattr(

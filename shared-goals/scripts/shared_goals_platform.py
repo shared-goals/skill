@@ -476,25 +476,6 @@ def instruction_step_text(instruction: dict[str, Any]) -> str:
     )
 
 
-def requested_instruction_line(draft: dict[str, Any]) -> str:
-    """One Compass.md line for one requested draft, every part on a single line.
-
-    Shape: `- Draft Instruction — <goal_title> (#<goal_id>, <member username>):
-    <title>: <body>`. The `#` is added here, so the line stays a plain bullet
-    (never a heading) even when a goal id happens to start with `#`.
-    """
-    goal_id = str(draft.get("goal_id", "")).strip().removeprefix("#")
-    goal_ref = f"#{goal_id}" if goal_id else ""
-    member = draft.get("member") if isinstance(draft.get("member"), dict) else {}
-    username = _one_line(member.get("username"))
-    paren = ", ".join(part for part in [goal_ref, username] if part)
-    goal_part = f"{_one_line(draft.get('goal_title'))}" + (f" ({paren})" if paren else "")
-    return (
-        f"- Draft Instruction — {goal_part}: "
-        f"{_one_line(draft.get('title'))}: {_one_line(draft.get('body'))}"
-    )
-
-
 def instruction_source_ref(instruction: dict[str, Any]) -> str:
     return f"instruction:{instruction.get('instruction_id')}"
 
@@ -702,7 +683,7 @@ def _member_username(draft: dict[str, Any]) -> str:
 def _instruction_step_lines(goal: dict[str, Any]) -> list[str]:
     """Steps of a goal that are not part of its next step: the member's open
     Instructions. The partner owner's drafts are not steps of this goal — they
-    live in their own `## Requested instructions` section."""
+    live in their own `# Shared Goals requests` section."""
     return [instruction_step_text(item) for item in _shown_instructions(goal)]
 
 
@@ -718,14 +699,14 @@ def _apply_move_list(ui: Any, path: Path, text: str, move_list: list[str]) -> No
         return
     updated = move_lines_to_quick_tasks(text, move_list)
     if updated == text:
-        ui.note(f"'# {QUICK_TASKS_HEADING}' already holds: " + "; ".join(move_list))
+        ui.note(f"# {QUICK_TASKS_HEADING} already holds: " + "; ".join(move_list))
         return
     try:
         path.write_text(updated, encoding="utf-8")
     except OSError:
         ui.note(f"Could not write moved lines to {path}.")
         return
-    ui.note(f"Moved to '# {QUICK_TASKS_HEADING}': " + "; ".join(move_list))
+    ui.note(f"Moved to # {QUICK_TASKS_HEADING}: " + "; ".join(move_list))
 
 
 def _sync_planning_only_goal(
@@ -751,7 +732,7 @@ def _sync_planning_only_goal(
     if not ui.yes_no(prompt, default=True):
         # Lines are already in move_list (pre-seeded): declined means they move
         # to # Quick Tasks — do NOT extend again (would duplicate them).
-        ui.note(f"Declined: moved {len(user_lines)} line(s) from '{title}' to '# {QUICK_TASKS_HEADING}'.")
+        ui.note(f"Declined: moved {len(user_lines)} line(s) from '{title}' to # {QUICK_TASKS_HEADING}.")
         return 0
 
     incomplete = list(goal["incomplete"]) + [line for line in user_lines if line not in goal["incomplete"]]
@@ -768,7 +749,7 @@ def _sync_planning_only_goal(
         source_ref=commit_source_ref(goal_id, [], incomplete),
     )
     # Accepted: the lines now live on the platform as next steps — remove them
-    # from the pending move list so they do not also land in ## Quick Tasks.
+    # from the pending move list so they do not also land in # Quick Tasks.
     for line in user_lines:
         if line in move_list:
             move_list.remove(line)
@@ -793,7 +774,10 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
 
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
+    except FileNotFoundError:
+        return 0
+    except OSError as error:
+        ui.note(f"Could not read {path}: {error}. Nothing was offered as a Commit.")
         return 0
 
     goals = parse_completed_goals_from_compass_text(text)
@@ -949,16 +933,17 @@ def _offer_drafts(ui: Any, payload: dict[str, Any]) -> None:
 
 # In this order, and always next to each other.
 GENERATED_COMPASS_HEADINGS = ("Shared Goals", "Shared Goals requests")
-SHARED_GOALS_HEADING = "Shared Goals"
-REQUESTS_HEADING = "Shared Goals requests"
-# Titles the earlier writer owned as level-2 headings. `Shared Goals` is
-# replaced where it sits (as the level-1 section now); `Requested
-# instructions` has no section of its own any more and is dropped.
+SHARED_GOALS_HEADING, REQUESTS_HEADING = GENERATED_COMPASS_HEADINGS
+# Titles the earlier writer owned as level-2 headings: replaced or dropped where
+# they sit (see `LEGACY_GENERATED_TITLES` in `_owned_positions`).
 LEGACY_GENERATED_TITLES = ("Shared Goals", "Requested instructions")
 QUICK_TASKS_HEADING = "Quick Tasks"
 
 _HEADING_RE = re.compile(r"^(#{1,2})(?!#)\s+(.*?)\s*$", re.MULTILINE)
-_TOP_LEVEL_RE = re.compile(r"^#(?!#)\s+", re.MULTILINE)
+# A dimension heading of the generated `# Shared Goals` section: `## Faith (2d)`.
+_DIMENSION_HEADING_RE = re.compile(r"^[A-Za-z]+ \((?:\d+d|never)\)$")
+# The first line of a request group: `- **<goal title> #<goal id>**`.
+_REQUEST_ITEM_RE = re.compile(r"- \*\*.+ #\S+\*\*$")
 
 
 def _iter_heading_positions(text: str) -> list[tuple[int, str, int]]:
@@ -968,10 +953,6 @@ def _iter_heading_positions(text: str) -> list[tuple[int, str, int]]:
     for match in _HEADING_RE.finditer(text):
         out.append((match.start(), match.group(2), len(match.group(1))))
     return out
-
-
-# A dimension heading of the generated `# Shared Goals` section: `## Faith (2d)`.
-_DIMENSION_HEADING_RE = re.compile(r"^[A-Za-z]+ \((?:\d+d|never)\)$")
 
 
 def _owned_positions(text: str) -> list[tuple[int, str, int]]:
@@ -989,11 +970,9 @@ def _owned_positions(text: str) -> list[tuple[int, str, int]]:
     headings = _iter_heading_positions(text)
     if not any(level == 1 or title in LEGACY_GENERATED_TITLES for _, title, level in headings):
         return headings
-    # What a level-2 heading below: the earlier writer's section, the
-    # generated one, or nothing (it belongs to a user section).
+    # The generated or legacy section a level-2 heading sits below, if any.
     below: str | None = None
     out: list[tuple[int, str, int]] = []
-    below: str | None = None
     for index, (offset, title, level) in enumerate(headings):
         if level == 1:
             below = title if title in GENERATED_COMPASS_HEADINGS else None
@@ -1001,49 +980,55 @@ def _owned_positions(text: str) -> list[tuple[int, str, int]]:
             continue
         if title in LEGACY_GENERATED_TITLES:
             below = "legacy"
-            out.append((offset, title, level))
-            continue
-        if below == "legacy":
-            out.append((offset, title, level))
-        elif below == SHARED_GOALS_HEADING and not _DIMENSION_HEADING_RE.match(title):
-            out.append((offset, title, level))
-        elif below == REQUESTS_HEADING and not _starts_request_group(headings, index, text):
+            boundary = True
+        elif below == "legacy":
+            boundary = True
+        elif below == SHARED_GOALS_HEADING:
+            boundary = not _DIMENSION_HEADING_RE.match(title)
+        elif below == REQUESTS_HEADING:
+            boundary = not _starts_request_group(headings, index, text)
+        else:
+            boundary = False
+        if boundary:
             out.append((offset, title, level))
     return out
 
 
 def _starts_request_group(headings: list[tuple[int, str, int]], index: int, text: str) -> bool:
     """Whether the level-2 heading at `index` opens a group of the generated
-    requests section: a member's `## <username>` heading is followed by a
-    request item. A `##` heading of the user's own has other lines under it,
-    and there the generated section ends."""
-    start = headings[index][0]
+    requests section: the first line under a member's `## <username>` heading
+    is a request item. Any other first line ends the generated section, and
+    the heading belongs to a section of the user's own."""
+    line_end = text.find("\n", headings[index][0])
+    body_start = line_end + 1 if line_end != -1 else len(text)
     end = headings[index + 1][0] if index + 1 < len(headings) else len(text)
-    body = text[start:end]
-    body = body.split("\n", 1)[1] if "\n" in body else ""
-    first = next((line for line in body.splitlines() if line.strip()), "")
-    return first.startswith("- **")
+    first = next((line for line in text[body_start:end].splitlines() if line.strip()), "")
+    return bool(_REQUEST_ITEM_RE.match(first))
+
+
+def _request_parts(draft: dict[str, Any]) -> tuple[str, str, str, str]:
+    """(member username, goal line, draft title, draft text) of a requested
+    draft, each as one line."""
+    goal_id = str(draft.get("goal_id", "")).strip().removeprefix("#")
+    goal_ref = f" #{goal_id}" if goal_id else ""
+    member = draft.get("member") if isinstance(draft.get("member"), dict) else {}
+    who = _one_line(member.get("username")) or "unknown"
+    return who, f"{_one_line(draft.get('goal_title'))}{goal_ref}", _one_line(draft.get("title")), _one_line(
+        draft.get("body")
+    )
 
 
 def request_member_heading(draft: dict[str, Any]) -> str:
     """`## <username>`: the member's group inside the requests section."""
-    member = draft.get("member") if isinstance(draft.get("member"), dict) else {}
-    return f"## {_one_line(member.get("username")) or "unknown"}"
+    return f"## {_request_parts(draft)[0]}"
 
 
 def requested_instruction_lines(draft: dict[str, Any]) -> list[str]:
     """The request as three plain lines, for the terminal: who asks and for
     which goal, the draft's title, its text — the Compass.md item without
     markdown marks."""
-    goal_id = str(draft.get("goal_id", "")).strip().removeprefix("#")
-    goal_ref = f" #{goal_id}" if goal_id else ""
-    member = draft.get("member") if isinstance(draft.get("member"), dict) else {}
-    who = _one_line(member.get("username")) or "unknown"
-    return [
-        f"{who} — {_one_line(draft.get("goal_title"))}{goal_ref}",
-        f"  {_one_line(draft.get("title"))}",
-        f"    {_one_line(draft.get("body"))}",
-    ]
+    who, goal, title, body = _request_parts(draft)
+    return [f"{who} — {goal}", f"  {title}", f"    {body}"]
 
 
 def requested_instruction_block(draft: dict[str, Any]) -> str:
@@ -1059,22 +1044,14 @@ def requested_instruction_block(draft: dict[str, Any]) -> str:
     No checkbox: the draft is the member's task, and it waits for the
     owner's decision.
     """
-    goal_id = str(draft.get("goal_id", "")).strip().removeprefix("#")
-    goal_ref = f" #{goal_id}" if goal_id else ""
-    return (
-        f"- **{_one_line(draft.get("goal_title"))}{goal_ref}**\n"
-        f"  - **{_one_line(draft.get("title"))}**\n"
-        f"    {_one_line(draft.get("body"))}"
-    )
+    _, goal, title, body = _request_parts(draft)
+    return f"- **{goal}**\n  - **{title}**\n    {body}"
 
 
 def _render_requests_section(payload: dict[str, Any]) -> str:
     """`# Shared Goals requests` — one `## <username>` group per member, in
-    alphabetical order — or an empty string.
-
-    Empty means "nothing to write": `update_compass_markdown` drops the whole
-    section then (a heading with no drafts would only go stale).
-    """
+    alphabetical order — or an empty string (nothing to write: the section is
+    then left out of the note)."""
     groups: dict[str, list[str]] = {}
     for draft in owner_drafts(payload):
         groups.setdefault(request_member_heading(draft), []).append(requested_instruction_block(draft) + "\n")
@@ -1085,10 +1062,10 @@ def _render_requests_section(payload: dict[str, Any]) -> str:
 
 
 def _render_generated_sections(payload: dict[str, Any]) -> dict[str, str]:
-    sections = {"Shared Goals": render_shared_goals_section(payload)}
+    sections = {SHARED_GOALS_HEADING: render_shared_goals_section(payload)}
     requested = _render_requests_section(payload)
     if requested:
-        sections["Shared Goals requests"] = requested
+        sections[REQUESTS_HEADING] = requested
     return sections
 
 
@@ -1102,131 +1079,77 @@ def _block_text(text: str, start: int, end: int | None) -> str:
 def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
     """Write generated Compass sections while preserving user-owned content.
 
-    The generated headings are level-1 sections listed in
-    `GENERATED_COMPASS_HEADINGS` (`# Shared Goals`, and `# Shared Goals
-    requests` before it while drafts exist), so each part of the note is a
-    top-level section next to the user's own ones (`# TODO`, say). Everything
-    else (preamble before the first section, the user's sections with their
-    bodies) is user-owned content — kept verbatim, in place.
-    A generated heading missing from the file is written next to the generated
-    section that is in the file; when there is none, at the top of the note —
-    right after the preamble, before the first user section, never below user
-    content.
-    A generated heading whose content is empty (drafts all gone) is removed from
-    the file — a generated section is never left stale.
+    The generated sections (`GENERATED_COMPASS_HEADINGS`: `# Shared Goals`, and
+    `# Shared Goals requests` after it while drafts exist) are one block,
+    written in that order where the first generated heading of the file
+    stands; a note without any goes at the top, before the user's sections.
+    The sections the earlier writer owned (`LEGACY_GENERATED_TITLES`) are
+    dropped with their blocks: replaced by the block, or gone when they have no
+    counterpart any more. A generated heading whose content is empty (drafts
+    all gone) leaves the note the same way.
+    Everything else (preamble before the first section, the user's sections
+    with their bodies) is user-owned content — kept verbatim, in place.
     A file that does not exist yet is bootstrapped with an extra, empty
-    `# Quick Tasks` section after the generated ones.
+    `# Quick Tasks` section after the generated ones. A file that exists but
+    cannot be read is left as it is (the read error is raised).
     """
-    existing = ""
-    existed = False
-    if path.exists():
-        try:
-            existing = path.read_text(encoding="utf-8", errors="replace")
-            existed = True
-        except OSError:
-            existing = ""
-
-    generated = _render_generated_sections(payload)
-    # Titles the writer owns (task list, exact strings). A heading is treated
-    # as generated only when it equals one of these titles EXACTLY: a user
-    # heading that merely starts with a generated one (`# Shared Goals
-    # requests archive`) is never replaced or dropped.
-    owned_titles = set(GENERATED_COMPASS_HEADINGS)
-    # A generated heading whose new content is empty (drafts all gone) must
-    # not stay in the file: its whole block is dropped as stale. The same
-    # goes for the section the earlier writer owned under its old name.
-    stale_titles = owned_titles - set(generated) | {"Requested instructions"}
-
-    if not existed:
-        markdown = "".join(generated[name] + "\n" for name in GENERATED_COMPASS_HEADINGS if name in generated)
-        markdown += "\n# Quick Tasks\n"
+    try:
+        existing = path.read_text(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        markdown = _generated_block(_render_generated_sections(payload)) + f"# {QUICK_TASKS_HEADING}\n"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(markdown, encoding="utf-8")
         return
 
+    generated = _render_generated_sections(payload)
     headings = _owned_positions(existing)
-    preamble = existing[: headings[0][0]] if headings else existing
-
-    remaining = dict(generated)
-    # One slot per section boundary of the note: the text that stands there
-    # after the write, or None when a stale generated section is dropped.
+    owned = set(GENERATED_COMPASS_HEADINGS) | set(LEGACY_GENERATED_TITLES)
+    # One text per section boundary of the note; None where a generated,
+    # stale or duplicated section is dropped.
     placed: list[str | None] = []
-    is_generated: list[bool] = []
-    first_user_index = next(
-        (i for i, (_, title, _) in enumerate(headings) if title not in owned_titles),
-        len(headings),
-    )
-    generated_indices: list[int] = []
-    headings_titles = {title for _, title, _ in headings}
+    written = False
     for index, (start, title, _level) in enumerate(headings):
         end = headings[index + 1][0] if index + 1 < len(headings) else len(existing)
-        if title in remaining:
-            # The generated block replaces the existing one, in place. A
-            # heading that merely resembles a generated one (e.g. `# Shared
-            # Goals Archive`) falls through to the user branch below.
-            if generated_indices:
-                # A second generated section in the file: the whole group is
-                # written at the first one (below), in canonical order.
+        if title in owned:
+            # A heading that merely resembles a generated one (`# Shared Goals
+            # archive`) is not in `owned`: it is kept as the user's, below.
+            if title in generated and not written:
+                placed.append(_generated_block(generated))
+                written = True
+            else:
                 placed.append(None)
-                is_generated.append(False)
-                generated_indices.append(index)
-                continue
-            placed.append(remaining.pop(title))
-            is_generated.append(True)
-            generated_indices.append(index)
-            continue
-        is_generated.append(False)
-        if title in stale_titles:
-            # A generated heading with nothing to write (no drafts left): drop
-            # the whole block, so the section never goes stale. The same goes
-            # for a section of the earlier writer under its old name.
-            placed.append(None)
-            if title in generated:
-                generated_indices.append(index)
-            continue
-        placed.append(_block_text(existing, start, end))
-
-    if remaining:
-        # A generated heading is absent from the file: the missing sections
-        # go next to the generated section that is there, on its side in
-        # GENERATED_COMPASS_HEADINGS order; without any, at the top of the
-        # note, right before the first user section.
-        block = "".join(
-            generated[name] + "\n" for name in GENERATED_COMPASS_HEADINGS if name in remaining
-        ).rstrip("\n") + "\n"
-        if generated_indices:
-            first, last = generated_indices[0], generated_indices[-1]
-            # Names of the sections written in place (a dropped duplicate
-            # is not among them: it is written again with the missing ones).
-            present_names = [title for title in generated if title not in remaining and title in headings_titles]
-            after = all(
-                GENERATED_COMPASS_HEADINGS.index(name)
-                > max(GENERATED_COMPASS_HEADINGS.index(present) for present in present_names)
-                for name in remaining
-            )
-            insert_at = last + 1 if after else first
         else:
-            insert_at = min(first_user_index, len(placed))
-        placed.insert(insert_at, block)
-        is_generated.insert(insert_at, True)
+            placed.append(_block_text(existing, start, end))
+    if generated and not written:
+        placed.insert(0, _generated_block(generated))
 
-    last_kept = max((i for i, block in enumerate(placed) if block is not None), default=-1)
-    pieces: list[str] = []
-    for index, block in enumerate(placed):
-        if block is None:
-            continue
-        pieces.append(block)
-        # A generated block ends with one newline; a blank line separates it
-        # from the next section. A user block keeps its own bytes.
-        if is_generated[index] and index < last_kept and not block.endswith("\n\n"):
-            pieces.append("\n")
-
+    preamble = existing[: headings[0][0]] if headings else existing
     if preamble and not preamble.endswith("\n"):
         preamble += "\n"
-    if pieces and pieces[0].startswith("# ") and preamble and not preamble.endswith("\n\n"):
-        preamble += "\n"
+    pieces: list[str] = []
+    previous = preamble
+    last_is_generated = False
+    block = _generated_block(generated) if generated else None
+    for placed_block in placed:
+        if placed_block is None:
+            continue
+        # A blank line separates two sections; the block's own bytes stay.
+        if previous and not previous.endswith("\n\n"):
+            pieces.append("\n")
+        pieces.append(placed_block)
+        previous = placed_block
+        last_is_generated = placed_block == block
     markdown = preamble + "".join(pieces)
+    # The generated block ends with a blank line; not at the very end.
+    if last_is_generated and markdown.endswith("\n\n"):
+        markdown = markdown[:-1]
     if not markdown.endswith("\n"):
         markdown += "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(markdown, encoding="utf-8")
+
+
+def _generated_block(generated: dict[str, str]) -> str:
+    """The generated sections in `GENERATED_COMPASS_HEADINGS` order, each
+    followed by a blank line."""
+    return "".join(generated[name] + "\n" for name in GENERATED_COMPASS_HEADINGS if name in generated)

@@ -371,7 +371,13 @@ def main() -> int:
         # rendered from a stale payload and the committed lines stay in it.
         if created:
             payload = fetch_platform_shared_goals() or payload
-    update_compass_markdown(payload, path)
+    try:
+        update_compass_markdown(payload, path)
+    except OSError as error:
+        # Never a word of success when the note was not written: a note that
+        # cannot be read is left as it is (see `update_compass_markdown`).
+        print(f"Compass.md not updated: {error}", file=sys.stderr)
+        return 1
 
     # One explicit final line: the operator reads the terminal after the flow
     # and needs a single-glance verdict of what the run accomplished.

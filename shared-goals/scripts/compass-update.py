@@ -357,10 +357,9 @@ def main() -> int:
         print("Shared Goals platform unavailable; Compass.md left unchanged.", file=sys.stderr)
         return 1
 
-    # The file is rendered first: the person reads it while the flow asks its
-    # questions, so a draft must already be there when the publish question comes.
-    update_compass_markdown(payload, path)
-
+    # The commit flow reads what the person wrote in Compass.md (a ticked
+    # line, a typed line) BEFORE the file is rendered from the platform: a
+    # render first would drop those lines, and nothing would be left to offer.
     created = 0
     if not args.no_sync_completed:
         created = sync_compass_tasks(path, payload, RichUI(console))
@@ -368,11 +367,11 @@ def main() -> int:
             console.print(f"[green]Created commits:[/green] {created}")
         else:
             print(f"Created commits: {created}")
-        # Commits mutated the platform: re-fetch, or the file below is rendered
-        # from a stale payload and freshly committed next steps vanish from it.
+        # Commits changed the platform: read the feed again, or the file is
+        # rendered from a stale payload and the committed lines stay in it.
         if created:
             payload = fetch_platform_shared_goals() or payload
-            update_compass_markdown(payload, path)
+    update_compass_markdown(payload, path)
 
     # One explicit final line: the operator reads the terminal after the flow
     # and needs a single-glance verdict of what the run accomplished.

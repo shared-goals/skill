@@ -134,7 +134,7 @@ def _draft_section(*items: dict) -> str:
 
 def _write_compass(path, *lines: str) -> None:
     path.write_text(
-        "\n".join(["# Shared Goals", "", "## Faith", GOAL_HEAD, *lines, "", "## Quick Tasks", ""]),
+        "\n".join(["# Shared Goals", "", "## Faith (2d)", GOAL_HEAD, *lines, "", "## Quick Tasks", ""]),
         encoding="utf-8",
     )
 
@@ -436,21 +436,23 @@ def test_draft_is_published_only_after_the_owner_says_yes(platform, tmp_path):
     assert platform == []
 
 
-def test_compass_update_renders_the_file_before_the_commit_flow(tmp_path, monkeypatch):
-    """The owner reads Compass.md while the routine asks its questions: the file
-    is rendered from the live feed first, so the requested-instruction lines are
-    visible before the question to publish one."""
+def test_the_commit_flow_reads_the_persons_file_before_the_render(tmp_path, monkeypatch):
+    """The commit flow reads what the person wrote (a ticked line, a typed
+    line) before Compass.md is rendered from the platform. A render first
+    would drop both, and nothing would be left to offer as a Commit. Once a
+    Commit is created the feed is read again and the file is rendered."""
     path = tmp_path / "Compass.md"
-    path.write_text("# Compass\n\n## Day Notes\n", encoding="utf-8")
+    _write_compass(path, "- [x] Wrote a draft.", "- [ ] My own new line.")
     payload = _payload(_goal())
     payload["drafts"] = [_draft_item("d-1")]
+    fetches = iter([payload, payload])
     seen: dict[str, str] = {}
 
     def fake_sync(p, payload, ui):
         seen["text"] = p.read_text(encoding="utf-8")
-        return 0
+        return 1
 
-    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: payload)
+    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", lambda: next(fetches))
     monkeypatch.setattr(compass_update, "sync_compass_tasks", fake_sync)
     monkeypatch.setattr(
         sys, "argv", ["compass-update.py", "--compass-path", str(path), "--env-file", str(tmp_path / ".env")]
@@ -458,12 +460,35 @@ def test_compass_update_renders_the_file_before_the_commit_flow(tmp_path, monkey
 
     assert compass_update.main() == 0
 
-    # The file is written before the questions: the draft is in it as the
-    # three-line item of the owner's goal shape.
+    assert "- [x] Wrote a draft." in seen["text"]
+    assert "- [ ] My own new line." in seen["text"]
+    text = path.read_text(encoding="utf-8")
+    assert "- [x] Wrote a draft." not in text
     assert (
         "- **Writing #sg-writing**\n  - **Start with one short chapter**\n"
         "    Write the chapter you know best, in one sitting."
-    ) in seen["text"]
+    ) in text
+
+
+def test_without_a_commit_the_file_is_rendered_from_the_first_feed(tmp_path, monkeypatch):
+    path = tmp_path / "Compass.md"
+    _write_compass(path)
+    fetches = []
+
+    def fake_fetch():
+        fetches.append(1)
+        return _payload(_goal())
+
+    monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", fake_fetch)
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda p, payload, ui: 0)
+    monkeypatch.setattr(
+        sys, "argv", ["compass-update.py", "--compass-path", str(path), "--env-file", str(tmp_path / ".env")]
+    )
+
+    assert compass_update.main() == 0
+
+    assert len(fetches) == 1
+    assert "- **Writing #sg-writing hunger:" in path.read_text(encoding="utf-8")
 
 
 # --- the # Shared Goals requests section ----------------------------------------
@@ -698,8 +723,8 @@ def test_create_contract_posts_the_join_request(platform):
 
 def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkeypatch):
     """A join is one Contract and nothing else: no Commit is created for it.
-    Then the routine continues as usual — Compass.md is written from a refetched
-    feed that shows the new goal, and the questions follow."""
+    Then the routine continues as usual: the questions run on the person's
+    file, and Compass.md is written from a feed that shows the new goal."""
     import sys
 
     path = tmp_path / "Compass.md"
@@ -729,18 +754,16 @@ def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkey
 
     def fake_fetch():
         fetches.append(1)
-        # A terminal cannot answer the commit questions in this test, so the
-        # join must not make the run refetch: the pre-questions render uses the
-        # same feed the join was made against.
+        # The flow creates no Commit here, so the feed is read once.
         assert len(fetches) == 1, "one fetch per run when the sync creates no commits"
         return _payload(joined_goal)
 
     seen: dict[str, object] = {}
 
     def fake_sync(p, payload, ui):
-        # Guard: the file must already show the joined goal by the time the
-        # questions run (the file is written before the flow asks anything).
-        assert "First step after joining" in p.read_text(encoding="utf-8")
+        # The commit flow reads the person's file before the render: the note
+        # is still what the person last had when the questions run.
+        seen["text"] = p.read_text(encoding="utf-8")
         return 0
 
     monkeypatch.setattr(compass_update, "fetch_platform_shared_goals", fake_fetch)

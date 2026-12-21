@@ -847,9 +847,9 @@ def test_main_fetches_payload_before_syncing() -> None:
 
 
 def test_main_refetches_payload_after_sync_creates_commits() -> None:
-    """The file is rendered before the flow (old payload) and, when sync
-    created commits, again from a REFRESHED payload, or freshly committed next
-    steps vanish from Compass.md in the very run that created them."""
+    """When the flow created a Commit, the feed is read again and the file is
+    rendered from the REFRESHED payload, or freshly committed next steps
+    vanish from Compass.md in the very run that created them."""
     old_payload = {"dimensions": []}
     new_payload = {
         "dimensions": [
@@ -873,7 +873,7 @@ def test_main_refetches_payload_after_sync_creates_commits() -> None:
             rc = compass_update.main()
 
     assert rc == 0
-    assert rendered == [old_payload, new_payload]
+    assert rendered == [new_payload]
 
 
 def test_main_skips_refetch_when_sync_creates_no_commits() -> None:

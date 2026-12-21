@@ -80,6 +80,9 @@ with `>`. Nothing to grade, no points, no gamification.
 `punctuation`, `spelling`, `other`.
 
 ## Pitfalls
+- `--cat` accepts only the fixed vocabulary above: a correction that names
+  no listed category (`grammar`, `style`) is logged as `other`, because the
+  script rejects an unknown name and the whole log call is lost.
 - Correcting code, paths, command output, or non-English words inside an English
   sentence — not the author's prose, wastes a line of a five-line budget.
 - Drifting into a style critique: unidiomatic is not wrong; only wrong goes in. Do not mark a grammatical tense or aspect wrong merely because another form fits the immediate context better; habitual simple present can be intentional.

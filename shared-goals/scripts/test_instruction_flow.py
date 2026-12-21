@@ -1016,6 +1016,110 @@ def test_create_contract_posts_the_join_request(platform):
     }
 
 
+def test_create_contract_accepts_the_goal_tag(platform):
+    """A goal named as it stands in Compass.md, with `#`, is the same goal."""
+    sgp.create_contract("#sg-x", dimension="mind", cadence="weekly", time_minutes=30)
+
+    assert platform[-1][2] == "https://sg.example/api/v1/goals/sg-x/contracts"
+
+
+def test_a_goal_that_is_not_on_the_instance_is_named_in_the_error(platform):
+    def not_found(request, timeout=0):
+        raise HTTPError(
+            request.full_url,
+            404,
+            "Not Found",
+            {},
+            io.BytesIO(b'{"detail":{"code":"goal_not_found"}}'),
+        )
+
+    monkeypatch_urlopen = mock.patch.object(sgp, "urlopen", not_found)
+    with monkeypatch_urlopen, pytest.raises(RuntimeError) as caught:
+        sgp.create_contract(
+            "sg-x", dimension="mind", cadence="weekly", time_minutes=None
+        )
+
+    assert "sg-x" in str(caught.value)
+    assert "is not on sg.example" in str(caught.value)
+
+
+def test_main_join_without_a_goal_id_says_how_to_name_it(tmp_path, monkeypatch, capsys):
+    """`sg join` with no goal sends nothing and says how to name the goal. A
+    `#` at the start of a word is a comment in some shells, so the tag can
+    vanish from the command line."""
+    import sys
+
+    def nothing_sent(request, timeout=0):
+        raise AssertionError("nothing must be sent without a goal")
+
+    monkeypatch.setattr(sgp, "urlopen", nothing_sent)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "compass-update.py",
+            "--compass-path",
+            str(tmp_path / "Compass.md"),
+            "join",
+            "",
+        ],
+    )
+
+    assert compass_update.main() == 1
+
+    err = capsys.readouterr().err
+    assert "sg join <goal_id>" in err
+    assert "sg join sg-adoption" in err
+
+
+def test_main_join_takes_the_members_usual_values_as_defaults(tmp_path, monkeypatch):
+    """The values the member already uses most are the defaults of the two
+    questions: a blank answer keeps them. With no Contract yet the cadence
+    defaults to weekly and the dimension is asked."""
+    import sys
+
+    path = tmp_path / "Compass.md"
+    path.write_text("# Compass\n\n## Day Notes\n\n", encoding="utf-8")
+    asks: list = []
+
+    class BlankPrompt:
+        @classmethod
+        def ask(cls, prompt, default=None, console=None, **kwargs):
+            asks.append((prompt, default))
+            return ""
+
+    monkeypatch.setattr(compass_update, "Prompt", BlankPrompt)
+    monkeypatch.setattr(
+        sgp, "urlopen", lambda request, timeout=0: _FakeResponse(200, {"ok": True})
+    )
+    monkeypatch.setattr(sgp, "load_env_file", lambda: None)
+    monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", "https://sg.example")
+    monkeypatch.setenv("SHARED_GOALS_AGENT_KEY_ID", "test-key")
+    monkeypatch.setattr(sgp.sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
+    )
+    monkeypatch.setattr(
+        compass_update,
+        "fetch_active_contracts",
+        lambda: {
+            "a": {"dimension": "will", "cadence": "daily"},
+            "b": {"dimension": "faith", "cadence": "weekly"},
+            "c": {"dimension": "faith", "cadence": "weekly"},
+        },
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["compass-update.py", "--compass-path", str(path), "join", "sg-new"],
+    )
+
+    assert compass_update.main() == 0
+
+    assert [default for _, default in asks] == ["faith", "weekly"]
+
+
 def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkeypatch):
     """A join is one Contract and nothing else: no Commit is created for it.
     Then the routine continues as usual: the questions run on the person's
@@ -1042,6 +1146,7 @@ def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkey
 
     monkeypatch.setattr(sgp, "urlopen", fake_urlopen)
     monkeypatch.setattr(sgp, "load_env_file", lambda: None)
+    monkeypatch.setattr(compass_update, "fetch_active_contracts", dict)
     # The harness shell may already carry real platform values and .env loading
     # is stubbed, so the test's own env must be set explicitly.
     monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", "https://sg.example")
@@ -1118,6 +1223,7 @@ def test_main_join_rejected_prints_error_and_exits_1(tmp_path, monkeypatch, caps
 
     monkeypatch.setattr(sgp, "urlopen", fake_urlopen)
     monkeypatch.setattr(sgp, "load_env_file", lambda: None)
+    monkeypatch.setattr(compass_update, "fetch_active_contracts", dict)
 
     def fail_fetch():
         raise AssertionError("the routine must stop after a rejected join")
@@ -1145,7 +1251,7 @@ def test_main_join_rejected_prints_error_and_exits_1(tmp_path, monkeypatch, caps
     assert "goal is not joinable" in err
 
 
-def test_main_join_without_terminal_requires_dimension_and_cadence(monkeypatch, capsys):
+def test_main_join_without_terminal_requires_only_the_dimension(monkeypatch, capsys):
     import sys
 
     monkeypatch.setattr(compass_update, "Console", None)
@@ -1200,10 +1306,22 @@ def test_main_join_without_terminal_requires_dimension_and_cadence(monkeypatch, 
             "mind",
         ],
     )
-    assert compass_update.main() == 1
-    err = capsys.readouterr().err
-    assert "cadence" in err
-    assert "daily | weekly | monthly | occasionally" in err
+    # With a dimension and no cadence, the default (weekly for a member without
+    # a Contract) completes the request, and it is sent.
+    sent: list = []
+
+    def record(request, timeout=0):
+        sent.append((request.method, json.loads(request.data or b"null")))
+        return _FakeResponse(200, {"ok": True})
+
+    monkeypatch.setattr(sgp, "urlopen", record)
+    monkeypatch.setattr(compass_update, "fetch_active_contracts", dict)
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
+    )
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
+    assert compass_update.main() == 0
+    assert [(method, body["cadence"]) for method, body in sent] == [("POST", "weekly")]
 
 
 def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
@@ -1231,6 +1349,7 @@ def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
 
     monkeypatch.setattr(sgp, "urlopen", fake_urlopen)
     monkeypatch.setattr(sgp, "load_env_file", lambda: None)
+    monkeypatch.setattr(compass_update, "fetch_active_contracts", dict)
     monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", "https://sg.example")
     monkeypatch.setenv("SHARED_GOALS_AGENT_KEY_ID", "test-key")
     # Patch the attribute, not the `sys.stdin` object: the `platform` fixture

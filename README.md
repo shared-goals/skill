@@ -154,11 +154,16 @@ runs the same command inside the note.
 **Commands.**
 
 ```bash
-sg compass          # update Compass.md, then the questions about Commits and drafts
+sg compass          # the questions about Commits and drafts, then Compass.md is written
                     # (`sg` alone runs this command)
 sg join <goal_id>   # join a goal with one Contract, then run the routine
 sg help             # list the commands
 ```
+
+`<goal_id>` is the word after `#` in Compass.md, for example `sg join sg-adoption`.
+A `#` at the start of a word is a comment in some shells, so write the id without it.
+The two questions of a join offer the values the person already uses most as
+defaults; Enter keeps them.
 
 **What the routine does.** `Compass.md` is the note in the vault named by
 `OBSIDIAN_VAULT_PATH`, or `~/Compass.md`.

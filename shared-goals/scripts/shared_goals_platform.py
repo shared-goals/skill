@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urljoin
+from urllib.parse import quote, urljoin, urlsplit
 from urllib.request import Request, urlopen
 
 from daily_compass_shared import (
@@ -600,10 +600,12 @@ def create_contract(
     """Join a goal with one Contract; a rejected request raises, as every write.
 
     Returns the instance's response; `RuntimeError` carries the status code and
-    the instance's own error detail, which is what the caller must show.
+    the instance's own error detail, which is what the caller must show. A
+    goal is named by its id, with or without the `#` of its tag.
     """
+    goal_id = str(goal_id).strip().removeprefix("#")
     built = _agent_request(
-        f"api/v1/goals/{quote(str(goal_id).strip(), safe='')}/contracts",
+        f"api/v1/goals/{quote(goal_id, safe='')}/contracts",
         method="POST",
         body={
             "cadence": cadence,
@@ -620,9 +622,28 @@ def create_contract(
             return json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"Join API failed: {exc.code} {detail}") from exc
+        raise RuntimeError(_join_error(goal_id, exc.code, detail)) from exc
     except (OSError, URLError, ValueError) as exc:
         raise RuntimeError(f"Join API failed: {exc}") from exc
+
+
+def _join_error(goal_id: str, code: int, detail: str) -> str:
+    """The message a person can act on. The instance names a missing goal with
+    its own code; that case says which goal is missing and where to check."""
+    try:
+        payload = json.loads(detail)
+    except ValueError:
+        payload = None
+    error_code = (
+        payload.get("detail", {}).get("code") if isinstance(payload, dict) else None
+    )
+    if error_code == "goal_not_found":
+        host = urlsplit(os.environ.get("SHARED_GOALS_API_BASE_URL", "")).netloc
+        return (
+            f"Goal '{goal_id}' is not on {host}. Check the id in Compass.md: "
+            "it is the word after #, without the #."
+        )
+    return f"Join API failed: {code} {detail}"
 
 
 def build_platform_lines(

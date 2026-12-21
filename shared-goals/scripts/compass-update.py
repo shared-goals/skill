@@ -9,12 +9,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 from daily_compass_shared import load_env_file
 from shared_goals_platform import (
     FlowStopped,
     create_contract,
+    fetch_active_contracts,
     fetch_platform_shared_goals,
     sync_compass_tasks,
     update_compass_markdown,
@@ -66,8 +68,11 @@ class RichUI:
     def __init__(self, console: Console | None) -> None:
         self.console = console
 
-    def choice(self, prompt: str, allowed: list[str]) -> str:
-        """Ask for one value out of `allowed`; blank answers keep asking.
+    def choice(
+        self, prompt: str, allowed: list[str], default: str | None = None
+    ) -> str:
+        """Ask for one value out of `allowed`; a blank answer keeps asking, or
+        takes `default` when there is one.
 
         Used by `join` for the values the operator did not pass on the
         command line, so the request is complete before anything is sent.
@@ -76,10 +81,12 @@ class RichUI:
         while True:
             if Prompt is not None:
                 assert self.console is not None
-                raw = Prompt.ask(f"{prompt} ({hint})", default="", console=self.console)
+                raw = Prompt.ask(
+                    f"{prompt} ({hint})", default=default or "", console=self.console
+                )
             else:
                 raw = input(f"{prompt} ({hint}): ")
-            value = str(raw or "").strip().lower()
+            value = str(raw or "").strip().lower() or (default or "")
             if value in allowed:
                 return value
             if self.console:
@@ -192,11 +199,13 @@ JOIN_CADENCE_HINT = " | ".join(JOIN_CADENCES)
 
 
 HELP_TEXT = """Commands:
-  sg compass          Update Compass.md, then offer the Commits and the drafts
+  sg compass          Ask about the Commits and the drafts, then write Compass.md
                       (`sg` alone runs this command)
   sg join <goal_id>   Join a goal with one Contract, then run the routine
+                      (the id is the word after # in Compass.md)
   sg help             Show this list
-Options of join: --dimension, --cadence, --time; a missing value is asked for."""
+Options of join: --dimension, --cadence, --time; a missing value is asked for
+with a default, which Enter keeps."""
 
 
 def parse_args() -> argparse.Namespace:
@@ -256,7 +265,11 @@ def parse_args() -> argparse.Namespace:
 
 
 def _collect_join_value(
-    ui: RichUI, field: str, raw: str | None, allowed: list[str]
+    ui: RichUI,
+    field: str,
+    raw: str | None,
+    allowed: list[str],
+    default: str | None = None,
 ) -> str | None:
     """Resolve one join value: validate it, ask for it on a terminal, or fail.
 
@@ -269,9 +282,29 @@ def _collect_join_value(
     if value in allowed:
         return value
     if sys.stdin.isatty():
-        return ui.choice(f"Contract {field}", allowed)
+        return ui.choice(f"Contract {field}", allowed, default)
+    if default:
+        return default
     print(f"join needs a {field}: {hint}", file=sys.stderr)
     return None
+
+
+def _join_defaults(contracts: dict[str, dict]) -> tuple[str | None, str]:
+    """The dimension and the cadence the member uses most in their Contracts,
+    in that order; the first allowed value breaks a tie. A member without a
+    Contract has no usual dimension, and weekly as the cadence."""
+
+    def most_used(field: str, allowed: list[str]) -> str | None:
+        counts = Counter(
+            str(item.get(field, "")).strip().lower()
+            for item in contracts.values()
+            if str(item.get(field, "")).strip().lower() in allowed
+        )
+        return max(allowed, key=lambda value: counts.get(value, 0)) if counts else None
+
+    return most_used("dimension", JOIN_DIMENSIONS), most_used(
+        "cadence", JOIN_CADENCES
+    ) or "weekly"
 
 
 def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
@@ -281,11 +314,28 @@ def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
     dimension/cadence is asked for, outside one it is an error. A join is one
     Contract and nothing else — no Commit is created for it.
     """
-    goal_id = str(args.goal_id or "").strip()
-    dimension = _collect_join_value(ui, "dimension", args.dimension, JOIN_DIMENSIONS)
+    goal_id = str(args.goal_id or "").strip().removeprefix("#")
+    if not goal_id:
+        print(
+            "Name the goal to join: sg join <goal_id>, for example sg join sg-adoption. "
+            "The id is the word after # in Compass.md, without the #; a # at the "
+            "start of a word is a comment in some shells.",
+            file=sys.stderr,
+        )
+        return False
+    # The usual values are read only when they can become defaults of a
+    # question; a run without a terminal sends nothing before every value
+    # that has no default is settled.
+    contracts = fetch_active_contracts() if sys.stdin.isatty() else {}
+    dimension_default, cadence_default = _join_defaults(contracts)
+    dimension = _collect_join_value(
+        ui, "dimension", args.dimension, JOIN_DIMENSIONS, dimension_default
+    )
     if dimension is None:
         return False
-    cadence = _collect_join_value(ui, "cadence", args.cadence, JOIN_CADENCES)
+    cadence = _collect_join_value(
+        ui, "cadence", args.cadence, JOIN_CADENCES, cadence_default
+    )
     if cadence is None:
         return False
     time_minutes: int | None = None

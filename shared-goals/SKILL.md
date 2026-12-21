@@ -113,11 +113,16 @@ section.
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
   `# Quick Tasks` and is never dropped silently.
-- A ticked line starts the Commit flow without a permission question: the
-  routine asks for the minutes and a happy moment, shows the Commit, and
-  asks whether to create it only when the whole Commit can be read. A Commit
-  refers to one Instruction at most (`source_ref`), so ticking two
-  Instructions at once completes only the first.
+- A ticked line starts the Commit flow without a permission question: one
+  table shows the ticked lines and the next steps, then the routine asks
+  for the minutes and a happy moment, and whether to create the Commit. It
+  never asks whether to edit a value: the person who wants other values
+  changes the note and runs `sg` again. A no stops the whole flow; the ticks
+  of Commits created earlier in that run are cleared, the note stays as it
+  is otherwise. A Commit refers to one Instruction at most (`source_ref`), so
+  ticking two Instructions at once completes only the first.
+- A mark the person makes (a tick) is the intent; a yes/no question belongs
+  after the content it decides about is shown, never before it.
 - A published Instruction is a step line under the member's goal. Kept in the
   plan it is accepted; ticked it is completed; deleted nothing is sent.
 - The partner owner's requested drafts sit in `# Shared Goals requests`, one
@@ -255,6 +260,9 @@ workplace.
   `UV` breaks a subprocess that runs `make` (strip it).
 - A test module is imported by its file name (`compass-update`), while the
   subcommand is `compass`: never replace one with the other in bulk.
+- The test double of the terminal UI takes its canned answers in question
+  order: when the order of the questions changes, change the canned lists in
+  the same commit, or the first question eats the answer meant for another.
 - A morning run may report `ok` after every area failed: read
   `logs/<stamp>.log`. What a cron job runs is stored in `~/.hermes/cron/jobs.json`.
 - Platform Commits store `created_at` as naive UTC.

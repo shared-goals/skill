@@ -163,10 +163,11 @@ sg help             # list the commands
 **What the routine does.** `Compass.md` is the note in the vault named by
 `OBSIDIAN_VAULT_PATH`, or `~/Compass.md`.
 
-- A ticked line under a goal starts the Commit flow: the routine asks for the
-  minutes and a happy moment, shows the Commit (what is done and the next
-  steps, each can be edited), and then asks whether to create it. Nothing is
-  sent without the person's yes.
+- A ticked line under a goal starts the Commit flow. One table shows what is
+  ticked and the next steps; the routine asks for the minutes and a happy
+  moment, and then whether to create the Commit. Nothing is sent without the
+  person's yes. A no stops the whole routine and leaves Compass.md as it is:
+  change the lines and run `sg` again.
 - A line a person types under a goal is offered as a planning Commit (an
   addition to the goal's next steps). A declined line moves to
   `# Quick Tasks` and is never dropped.

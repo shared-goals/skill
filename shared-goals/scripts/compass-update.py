@@ -13,6 +13,7 @@ from pathlib import Path
 
 from daily_compass_shared import load_env_file
 from shared_goals_platform import (
+    FlowStopped,
     create_contract,
     fetch_platform_shared_goals,
     sync_compass_tasks,
@@ -148,78 +149,40 @@ class RichUI:
         raw = input(f"Happy moment for '{goal_title}' (blank if none): ").strip()
         return raw or None
 
-    def commit_field_preview(
+    def show_commit(
         self,
         goal_title: str,
-        *,
-        done: str,
-        next_step: str | None,
-    ) -> tuple[str, str | None]:
+        goal_tag: str,
+        done: list[str],
+        next_steps: list[str],
+    ) -> None:
+        """The Commit the flow asks about: what is ticked under the goal, and
+        the next steps that stay open."""
+        done_text = "\n".join(done) or "(empty)"
+        next_text = "\n".join(next_steps) or "(none)"
         if self.console and Table is not None:
-            table = Table(title=f"Commit for '{goal_title}'")
+            table = Table(title=f"Commit for '{goal_title}' {goal_tag}")
             table.add_column("Field", style="cyan", no_wrap=True)
             table.add_column("Value", style="white")
-            table.add_row("Done", done or "(empty)")
-            table.add_row("Next steps", next_step or "(none)")
+            table.add_row("Done", done_text)
+            table.add_row("Next steps", next_text)
             self.console.print(table)
         else:
             print("-" * 60)
-            print(f"The Commit to create for '{goal_title}':")
+            print(f"The Commit for {goal_title} {goal_tag}:")
             print("-" * 60)
             print("done:")
-            print((done or "(empty)").strip())
+            print(done_text)
             print()
             print("next steps:")
-            print((next_step or "(none)").strip())
+            print(next_text)
             print("-" * 60)
-
-        if self.yes_no("Edit 'Done'?", default=False):
-            if Prompt is not None:
-                assert self.console is not None
-                raw = Prompt.ask(
-                    "New done value", default=done, console=self.console
-                ).strip()
-            else:
-                raw = input("New done value: ").strip()
-            if raw:
-                done = raw
-
-        if self.yes_no("Edit 'Next steps'?", default=False):
-            if Prompt is not None:
-                assert self.console is not None
-                raw = Prompt.ask(
-                    "New next step value", default=next_step or "", console=self.console
-                ).strip()
-            else:
-                raw = input("New next step value: ").strip()
-            next_step = raw or None
-
-        return done, next_step
 
     def note(self, message: str) -> None:
         if self.console:
             self.console.print(f"[yellow]{message}[/yellow]")
         else:
             print(message)
-
-    def show_completed(
-        self,
-        goal_title: str,
-        goal_tag: str,
-        completed: list[str],
-        incomplete: list[str],
-    ) -> None:
-        if self.console and Table is not None:
-            table = Table(title=f"Ticked in '{goal_title}' {goal_tag}")
-            table.add_column("Done")
-            for item in completed:
-                table.add_row(item)
-            self.console.print(table)
-            return
-        print()
-        print(f"Ticked in {goal_title} {goal_tag}:")
-        for item in completed:
-            print(f"- {item}")
 
 
 JOIN_DIMENSIONS = ["faith", "will", "feeling", "mind"]
@@ -388,7 +351,15 @@ def main() -> int:
     # render first would drop those lines, and nothing would be left to offer.
     created = 0
     if not args.no_sync_completed:
-        created = sync_compass_tasks(path, payload, RichUI(console))
+        try:
+            created = sync_compass_tasks(path, payload, RichUI(console))
+        except FlowStopped:
+            stopped = "Stopped. Compass.md stays as you left it: change the lines and run `sg` again."
+            if console:
+                console.print(f"[yellow]{stopped}[/yellow]")
+            else:
+                print(stopped)
+            return 0
         if console:
             console.print(f"[green]Created commits:[/green] {created}")
         else:

@@ -166,13 +166,10 @@ class FakeUI:
     def happy_moment(self, goal_title):
         return None
 
-    def commit_field_preview(self, goal_title, *, done, next_step):
-        return done, next_step
-
-    def note(self, message):
+    def show_commit(self, goal_title, goal_tag, done, next_steps):
         pass
 
-    def show_completed(self, goal_title, goal_tag, completed, incomplete):
+    def note(self, message):
         pass
 
 
@@ -402,11 +399,11 @@ def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_pa
         assert ui.events[i - 1] == ("note", expected_note)
 
 
-def test_a_ticked_line_starts_the_flow_and_the_decision_comes_last(platform, tmp_path):
-    """A tick says that the person wants a Commit, so the flow starts without
-    asking permission. It asks for the time and the happy moment, shows the
-    preview, and asks whether to create the Commit only when the whole Commit
-    can be read. A no at that point sends nothing and goes on to the drafts."""
+def test_a_ticked_goal_shows_the_commit_first_and_asks_once(platform, tmp_path):
+    """One table opens the flow (what is ticked and the next steps); then come
+    the minutes and the happy moment, and one question decides the Commit.
+    No question asks whether to edit: the person edits the note and runs
+    `sg` again."""
     path = tmp_path / "Compass.md"
     _write_compass(path, "- [x] Wrote a draft.", "- [ ] Rewrite the opening.")
     payload = _payload(_goal())
@@ -415,10 +412,12 @@ def test_a_ticked_line_starts_the_flow_and_the_decision_comes_last(platform, tmp
     class OrderUI(FakeUI):
         def __init__(self, answer):
             super().__init__(answer)
-            self.events: list[tuple[str, str]] = []
+            self.events: list[tuple[str, object]] = []
 
-        def show_completed(self, goal_title, goal_tag, completed, incomplete):
-            self.events.append(("show", goal_title))
+        def show_commit(self, goal_title, goal_tag, done, next_steps):
+            self.events.append(
+                ("show", (goal_title, goal_tag, list(done), list(next_steps)))
+            )
 
         def optional_minutes(self, goal_title, *, default=None):
             self.events.append(("minutes", goal_title))
@@ -427,29 +426,101 @@ def test_a_ticked_line_starts_the_flow_and_the_decision_comes_last(platform, tmp
         def happy_moment(self, goal_title):
             self.events.append(("happy", goal_title))
 
-        def commit_field_preview(self, goal_title, *, done, next_step):
-            self.events.append(("preview", goal_title))
-            return done, next_step
-
         def yes_no(self, prompt, default=True):
             self.events.append(("ask", prompt))
             return self.answer
 
-    ui = OrderUI(answer=False)
-    assert sgp.sync_compass_tasks(path, payload, ui) == 0
+    ui = OrderUI(answer=True)
+    assert sgp.sync_compass_tasks(path, payload, ui) == 1
 
-    # No question before the preview; the decision comes after it.
-    asks = [i for i, (kind, _) in enumerate(ui.events) if kind == "ask"]
-    preview_at = ui.events.index(("preview", "Writing"))
-    assert asks and all(i > preview_at for i in asks)
-    assert ("minutes", "Writing") in ui.events[:preview_at]
-    assert ("happy", "Writing") in ui.events[:preview_at]
-    assert [text for kind, text in ui.events if kind == "ask"] == [
-        "Create this Commit?",
-        "Publish draft Instruction 'Start with one short chapter' to the member?",
+    assert ui.events == [
+        (
+            "show",
+            ("Writing", "#sg-writing", ["Wrote a draft."], ["Rewrite the opening."]),
+        ),
+        ("minutes", "Writing"),
+        ("happy", "Writing"),
+        ("ask", "Create this Commit?"),
+        (
+            "ask",
+            "Publish draft Instruction 'Start with one short chapter' to the member?",
+        ),
     ]
-    # A no at the decision sends no Commit.
+    body = next(call[1] for call in platform if "commits" in call[2])
+    assert (body["done"], body["next_step"], body["time_minutes"]) == (
+        "Wrote a draft.",
+        "Rewrite the opening.",
+        10,
+    )
+
+
+def test_a_no_at_the_decision_stops_the_flow(platform, tmp_path):
+    """A no stops the whole flow: no later goal and no draft is asked, nothing
+    is sent, and Compass.md stays as the person left it. The person changes
+    the lines and runs `sg` again."""
+    path = tmp_path / "Compass.md"
+    _write_compass(path, "- [x] Wrote a draft.", "- [ ] Rewrite the opening.")
+    payload = _payload(_goal())
+    payload["drafts"] = [_draft_item("d-1")]
+    before = path.read_text(encoding="utf-8")
+
+    ui = FakeUI(answer=False)
+    with pytest.raises(sgp.FlowStopped):
+        sgp.sync_compass_tasks(path, payload, ui)
+
+    assert ui.questions == ["Create this Commit?"]
     assert all("commits" not in call[2] for call in platform)
+    assert path.read_text(encoding="utf-8") == before
+
+
+def test_a_stop_after_a_commit_clears_only_the_ticks_that_were_committed(
+    platform, tmp_path
+):
+    """Two ticked goals, a yes for the first and a no for the second: the
+    first Commit exists, so its lines are unticked in the note; the second
+    goal keeps its ticks for the next run."""
+    path = tmp_path / "Compass.md"
+    second = _goal(
+        goal_id="sg-second",
+        goal_tag="#sg-second",
+        goal_title="Second",
+        next_step_text="Second step.",
+    )
+    payload = _payload(_goal())
+    payload["dimensions"][0]["goals"].append(second)
+    sgp.update_compass_markdown(payload, path)
+    text = path.read_text(encoding="utf-8").replace("- [ ] ", "- [x] ")
+    path.write_text(text, encoding="utf-8")
+
+    class AnswersUI(FakeUI):
+        def __init__(self, answers):
+            super().__init__()
+            self.answers = list(answers)
+
+        def yes_no(self, prompt, default=True):
+            self.questions.append(prompt)
+            return self.answers.pop(0)
+
+    ui = AnswersUI([True, False])
+    with (
+        mock.patch.object(
+            sgp,
+            "fetch_active_contracts",
+            lambda: {
+                "sg-writing": MEMBER_CONTRACT,
+                "sg-second": {"contract_id": "c-second"},
+            },
+        ),
+        pytest.raises(sgp.FlowStopped),
+    ):
+        sgp.sync_compass_tasks(path, payload, ui)
+
+    assert ui.questions == ["Create this Commit?", "Create this Commit?"]
+    assert sum("commits" in call[2] for call in platform) == 1
+    after = path.read_text(encoding="utf-8")
+    assert "- [ ] Rewrite the opening. #sg-writing" in after
+    assert "- [x] Rewrite the opening." not in after
+    assert "- [x] Second step. #sg-second" in after
 
 
 def test_draft_questions_do_not_depend_on_a_goal_in_the_file(platform, tmp_path):
@@ -510,7 +581,9 @@ def test_draft_is_published_only_after_the_owner_says_yes(platform, tmp_path):
     _write_compass(path, "- [x] Wrote a draft.", "- [ ] Rewrite the opening.")
     platform.clear()
     declined = FakeUI(answer=False)
-    assert sgp.sync_compass_tasks(path, payload, declined) == 0
+    # A no to the Commit stops the flow: the draft is not asked either.
+    with pytest.raises(sgp.FlowStopped):
+        sgp.sync_compass_tasks(path, payload, declined)
     assert platform == []
 
 
@@ -769,6 +842,39 @@ def test_an_unreadable_note_ends_the_run_with_a_message(tmp_path, monkeypatch, c
 
     assert "Compass.md not updated" in capsys.readouterr().err
     assert "Compass.md updated" not in capsys.readouterr().out
+
+
+def test_a_stopped_flow_leaves_the_note_and_says_so(tmp_path, monkeypatch, capsys):
+    """When the person answers no, the run ends without writing Compass.md and
+    says what to do next; it is not an error."""
+    path = tmp_path / "Compass.md"
+    path.write_text("- [ ] my own line\n", encoding="utf-8")
+    written: list = []
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
+    )
+    monkeypatch.setattr(
+        compass_update, "sync_compass_tasks", mock.Mock(side_effect=sgp.FlowStopped)
+    )
+    monkeypatch.setattr(
+        compass_update, "update_compass_markdown", lambda p, payload: written.append(p)
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "compass-update.py",
+            "--compass-path",
+            str(path),
+            "--env-file",
+            str(tmp_path / ".env"),
+        ],
+    )
+
+    assert compass_update.main() == 0
+
+    assert written == []
+    assert "run `sg` again" in capsys.readouterr().out
 
 
 def test_a_note_that_cannot_be_read_is_not_overwritten(tmp_path, monkeypatch):

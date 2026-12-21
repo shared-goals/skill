@@ -802,29 +802,24 @@ class DailyCompassPureTests(unittest.TestCase):
             len([line for line in text.splitlines() if line.startswith("# ")]), 2
         )
 
-    def test_preview_commit_fields_allows_editing_done_and_next_step(self) -> None:
-        # RichUI is the live commit-preview implementation: the interactive
-        # prompting that used to sit in the status script now lives here.
-        # With rich installed the Confirm/Prompt calls are mocked at the
-        # module level — the plain branch is unreachable and stays covered by
-        # test_compass_section_preserve's FakeUI.
-        with (
-            mock.patch.object(compass_update_module, "Confirm") as confirm,
-            mock.patch.object(compass_update_module, "Prompt") as prompt,
-        ):
-            confirm.ask.side_effect = [True, True]
-            prompt.ask.side_effect = ["Updated done", "Updated next step"]
-            from rich.console import Console
+    def test_show_commit_prints_what_is_ticked_and_the_next_steps(self) -> None:
+        # RichUI is the live implementation of the table that opens the
+        # Commit flow.
+        import io
 
-            ui = compass_update_module.RichUI(Console(force_terminal=True, width=80))
-            done, next_step = ui.commit_field_preview(
-                "Shared Goals Development",
-                done="Original done",
-                next_step="Original next step",
-            )
+        from rich.console import Console
 
-        self.assertEqual(done, "Updated done")
-        self.assertEqual(next_step, "Updated next step")
+        out = io.StringIO()
+        ui = compass_update_module.RichUI(
+            Console(file=out, force_terminal=False, width=80)
+        )
+        ui.show_commit("Health", "#sg-health", ["Workout"], ["Stretch", "Sleep"])
+        text = out.getvalue()
+        self.assertIn("Commit for 'Health'", text)
+        self.assertIn("#sg-health", text)
+        self.assertIn("Workout", text)
+        self.assertIn("Stretch", text)
+        self.assertIn("Sleep", text)
 
     def test_render_next_steps_from_compass_snapshot_neutralizes_unclosed_code_fence(
         self,

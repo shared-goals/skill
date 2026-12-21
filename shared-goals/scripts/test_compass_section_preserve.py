@@ -596,8 +596,7 @@ class FakeUI:
         # nothing" (blank), which must resolve to the caller's `default`.
         self.minutes_answer = _NO_ANSWER
         self.happy_calls: list[str] = []
-        self.preview_calls: list[tuple[str, str, str | None]] = []
-        self.show_completed_calls: list[tuple[str, str, list[str], list[str]]] = []
+        self.show_commit_calls: list[tuple[str, str, list[str], list[str]]] = []
 
     @staticmethod
     def _rich() -> bool:
@@ -627,9 +626,7 @@ class FakeUI:
         self, goal_title: str, *, default: int | None = None
     ) -> int | None:
         self.minutes_calls.append((goal_title, default))
-        # Blank answer semantics: whatever `default` says. The old tests canned
-        # this answer as None and never passed a default, so the old behaviour
-        # (blank -> skip -> None) is what they keep seeing.
+        # Blank answer semantics: whatever `default` says.
         if self.minutes_answer is not _NO_ANSWER:
             return self.minutes_answer
         return default
@@ -638,54 +635,15 @@ class FakeUI:
         self.happy_calls.append(goal_title)
         return None
 
-    def commit_field_preview(
-        self, goal_title: str, *, done: str, next_step: str | None
-    ) -> tuple[str, str | None]:
-        self.preview_calls.append((goal_title, done, next_step))
-        if self._rich():
-            # Mirror RichUI's non-tty behavior without touching stdin: Confirm
-            # falls back to its default (no edit), which is what the canned
-            # tests assert. An "edit" flow is covered by the RichUI unit test.
-            self.yes_no_prompts.append("Edit 'Done'?")
-            self.yes_no_defaults.append(False)
-            self.yes_no_prompts.append("Edit 'Next steps'?")
-            self.yes_no_defaults.append(False)
-            if self.console:
-                self.console.print(
-                    f"Commit preview for '{goal_title}': done={done!r} next_step={next_step!r}"
-                )
-            return done, next_step
-
-        print("-" * 60)
-        print(f"Commit preview for '{goal_title}':")
-        print("-" * 60)
-        print("done:")
-        print((done or "(empty)").strip())
-        print()
-        print("next step:")
-        print((next_step or "(none)").strip())
-        print("-" * 60)
-        if self.yes_no("Edit 'Done'?", default=False):
-            raw = self._next("New done value:")
-            if raw:
-                done = raw
-        if self.yes_no("Edit 'Next steps'?", default=False):
-            next_step = self._next("New next step value:").strip() or None
-        return done, next_step
+    def show_commit(
+        self, goal_title: str, goal_tag: str, done: list[str], next_steps: list[str]
+    ) -> None:
+        self.show_commit_calls.append((goal_title, goal_tag, done, next_steps))
 
     def note(self, message: str) -> None:
         self.lines.append(message)
         if self.console:
             self.console.print(message)
-
-    def show_completed(
-        self,
-        goal_title: str,
-        goal_tag: str,
-        completed: list[str],
-        incomplete: list[str],
-    ) -> None:
-        self.show_completed_calls.append((goal_title, goal_tag, completed, incomplete))
 
 
 def _payload_with_contract() -> dict:
@@ -846,9 +804,7 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
         path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
         contracts = _contracts("#sg-homelab", "#sg-finance")
         # homelab: no edit of Done or Next steps, then create.
-        # The plain UI reads an answer for each of the three questions; the
-        # fake of the rich UI reads none for the two edit questions.
-        answers = ["n", "n", "y"] if compass_update.Confirm is None else ["y"]
+        answers = ["y"]
         contract_ids: list[str] = []
 
         def fake_create(contract_id, **kwargs):
@@ -870,18 +826,13 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
         assert answers == []
         # the music goal is planning-only but has no contract, so it is skipped
         # before any prompt; nothing was user-added, so nothing was moved.
-        # A tick is the wish to commit: no question comes before the time and
-        # the happy moment, the preview follows, and the one decision is asked
-        # when the whole Commit can be read.
-        assert ui.yes_no_prompts == [
-            "Edit 'Done'?",
-            "Edit 'Next steps'?",
-            "Create this Commit?",
-        ]
+        # One table opens the flow, then the time and the happy moment, and one
+        # question decides the Commit.
+        assert ui.yes_no_prompts == ["Create this Commit?"]
         assert ui.minutes_calls == [("Homelab", None)]
         assert ui.happy_calls == ["Homelab"]
-        assert ui.preview_calls == [
-            ("Homelab", "Platform step one", "Platform step two")
+        assert ui.show_commit_calls == [
+            ("Homelab", "#sg-homelab", ["Platform step one"], ["Platform step two"])
         ]
         assert path.read_text(encoding="utf-8") == SHARED_GOALS_COMPLETED_CLEAN
 
@@ -1210,9 +1161,7 @@ def test_completed_commit_sends_report_kind_and_minutes_prompt_default_none() ->
         path = Path(tmp) / "Compass.md"
         path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
         contracts = _contracts("#sg-homelab", "#sg-finance")
-        # The plain UI reads an answer for each of the three questions; the
-        # fake of the rich UI reads none for the two edit questions.
-        answers = ["n", "n", "y"] if compass_update.Confirm is None else ["y"]
+        answers = ["y"]
         ui = FakeUI(answers=answers, console=FakeConsole())
         ui.minutes_answer = _NO_ANSWER
 

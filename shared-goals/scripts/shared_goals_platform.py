@@ -789,6 +789,29 @@ def _sync_planning_only_goal(
     return 1
 
 
+class FlowStopped(Exception):
+    """The person answered no to a Commit. The flow ends here: nothing later
+    is asked or sent, and Compass.md stays as the person left it, to be
+    changed and run again."""
+
+
+def _untick(path: Path, tasks: list[str]) -> None:
+    """Clear the tick of the lines in Compass.md whose task is in `tasks`:
+    their Commits exist, so the next run must not offer them again."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return
+    lines = []
+    for line in text.splitlines(keepends=True):
+        if "[x]" in line and any(task in line for task in tasks):
+            line = line.replace("[x]", "[ ]", 1)
+        lines.append(line)
+    updated = "".join(lines)
+    if updated != text:
+        path.write_text(updated, encoding="utf-8")
+
+
 def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
     """Drive the completed-task / planning commit flow over a Compass file.
 
@@ -840,6 +863,7 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
 
     contracts = fetch_active_contracts()
     created = 0
+    committed_lines: list[str] = []
     for goal in goals:
         goal_id = str(goal["goal_id"])
         contract = contracts.get(goal_id)
@@ -864,7 +888,9 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
                 )
             continue
 
-        ui.show_completed(
+        # One table opens the flow: what is ticked and the next steps. The
+        # person who wants other values changes the note and runs `sg` again.
+        ui.show_commit(
             str(goal["goal_title"]),
             str(goal["goal_tag"]),
             list(goal["completed"]),
@@ -875,17 +901,12 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
         happy_moment = ui.happy_moment(goal["goal_title"])
         done = "\n".join(goal["completed"]).strip()
         next_step = "\n".join(goal["incomplete"]).strip() or None
-        done, next_step = ui.commit_field_preview(
-            goal["goal_title"], done=done, next_step=next_step
-        )
 
         # The tick said that the person wants a Commit; the question comes
-        # here and not before, when the whole Commit can be read.
+        # when the whole Commit can be read. A no ends the flow.
         if not ui.yes_no("Create this Commit?"):
-            # No Commit: the goal's user-added lines still leave the goal
-            # block, and the flow goes on to the next goal or draft.
-            move_list.extend(user_added.get(goal_id, []))
-            continue
+            _untick(path, committed_lines)
+            raise FlowStopped
 
         # A ticked Instruction is completed by this report Commit: the Commit
         # refers to the first such Instruction instead of the compass digest.
@@ -905,6 +926,7 @@ def sync_compass_tasks(path: Path, payload: dict[str, Any], ui: Any) -> int:
             source_ref=source_ref,
         )
         created += 1
+        committed_lines.extend(goal["completed"])
         created += _accept_kept_instructions(ui, payload, goal, contract)
 
     # After every goal has been processed: one publish question per draft the

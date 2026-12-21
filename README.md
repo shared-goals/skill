@@ -132,10 +132,26 @@ memory, stateless model calls, platform-owned hunger order — are recorded in
 
 ### Updating Compass.md
 
-`compass-update.py` is the connector implementation for updating a local
-`Compass.md` from a Shared Goals platform endpoint. A person runs it as `sg`,
-a shell function that this skill's setup writes into the shell rc file
-(offered by `make install` of a workplace such as `bongiozzo/whattodo`):
+`compass-update.py` is the connector: it updates a local `Compass.md` from
+the Shared Goals platform. A person runs it as `sg`.
+
+**Setup.** A workplace (a repository such as `bongiozzo/whattodo`) runs
+`make install`. It asks for the missing values and saves them to the
+workplace `.env`:
+
+```dotenv
+SHARED_GOALS_API_BASE_URL=https://sg.example.org
+SHARED_GOALS_AGENT_KEY_ID=example-agent-key
+OBSIDIAN_VAULT_PATH="/path/to/the/private/vault"
+```
+
+The setup also offers to add the `sg` shell function to the shell file. The
+function finds the workplace `.env` and the scripts of this skill by itself,
+so the workplace needs no command of its own. With the Obsidian Terminal
+plugin it offers a `Shared Goals` terminal profile for the vault, which
+runs the same command inside the note.
+
+**Commands.**
 
 ```bash
 sg compass          # update Compass.md, then the questions about Commits and drafts
@@ -144,9 +160,29 @@ sg join <goal_id>   # join a goal with one Contract, then run the routine
 sg help             # list the commands
 ```
 
-The function loads the workplace `.env` itself and resolves `Compass.md`
-from `OBSIDIAN_VAULT_PATH` there, or `~/Compass.md`. Completed checked items
-can be proposed as commits; commit creation remains user-approved.
+**What the routine does.** `Compass.md` is the note in the vault named by
+`OBSIDIAN_VAULT_PATH`, or `~/Compass.md`.
+
+- A ticked line under a goal is offered as a Commit after a question. Nothing
+  is sent without the person's yes.
+- A line a person types under a goal is offered as a planning Commit (an
+  addition to the goal's next steps). A declined line moves to
+  `# Quick Tasks` and is never dropped.
+- A draft that a member's agent wrote for one of the owner's goals is
+  offered, one by one, for publication to the member.
+
+**Sections of Compass.md.** The routine writes two top-level sections,
+creates a third when a note is first written, and keeps everything else in
+the note as it is:
+
+| Section | Content |
+|---|---|
+| `# Shared Goals requests` | While drafts exist: one `## <username>` group per member, each draft as a goal line with the draft indented under it. The section goes away when no draft is left. |
+| `# Shared Goals` | The owner's goals, one `##` heading per dimension, each goal with its next steps and published Instructions. |
+| `# Quick Tasks` | The declined lines. The section is created when a note is first written. |
+
+A person's own sections are level-1 headings too (`# TODO`): a section
+written with `##` directly under a generated section reads as part of it.
 
 WTD reingest is intentionally not triggered here. Reingest of the public WTD
 text is initiated from the WTD/Text Forge workflow.

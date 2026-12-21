@@ -102,6 +102,38 @@ def test_open_memory_reader_reads_config_and_closes_client(
     }
 
 
+def test_open_memory_reader_takes_the_address_from_the_environment(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """Without an address in the config file, the address of the Hindsight
+    bank comes from `HINDSIGHT_API_URL`. There is no built-in address: a
+    public skill does not know where a person's bank runs."""
+
+    class FakeHindsight:
+        def __init__(self, **kwargs) -> None:
+            seen.update(base_url=kwargs["base_url"])
+
+        def close(self) -> None:
+            pass
+
+    seen: dict = {}
+    monkeypatch.setitem(
+        sys.modules, "hindsight_client", SimpleNamespace(Hindsight=FakeHindsight)
+    )
+    config = tmp_path / "config.json"
+    config.write_text("{}", encoding="utf-8")
+
+    monkeypatch.setenv("HINDSIGHT_API_URL", "https://bank.example/")
+    with open_memory_reader(config, timeout=5):
+        pass
+    assert seen["base_url"] == "https://bank.example"
+
+    monkeypatch.delenv("HINDSIGHT_API_URL")
+    with pytest.raises(RuntimeError, match="HINDSIGHT_API_URL"):
+        with open_memory_reader(config, timeout=5):
+            pass
+
+
 # T-LLM-3 ---------------------------------------------------------------------
 
 

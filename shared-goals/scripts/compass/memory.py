@@ -72,9 +72,12 @@ def open_memory_reader(config_path: Path, *, timeout: float) -> Iterator[MemoryR
     except (OSError, json.JSONDecodeError):
         config = {}
     api_url = str(
-        config.get("api_url")
-        or os.environ.get("HINDSIGHT_API_URL", "http://localhost:8889")
+        config.get("api_url") or os.environ.get("HINDSIGHT_API_URL", "")
     ).rstrip("/")
+    if not api_url:
+        raise RuntimeError(
+            "The address of the Hindsight bank is missing: set HINDSIGHT_API_URL."
+        )
     api_key = (
         str(config.get("apiKey") or os.environ.get("HINDSIGHT_API_KEY", "")).strip()
         or None

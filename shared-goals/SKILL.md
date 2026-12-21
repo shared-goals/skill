@@ -111,10 +111,20 @@ and `# Shared Goals`; every other part of the note is kept in place. A
 person's own sections are level-1 headings too (`# TODO`): a level-2 heading
 written directly below a generated section is kept, but it reads as part of
 that section.
+- Order the generated sections so that a section with free-text sub-headings
+  (`## <username>`) ends at a known heading: it stands before the section
+  whose sub-headings are a fixed vocabulary (the dimensions). Reversed, a
+  `##` section of the person's own at the end of the note is indistinguishable
+  from a generated group and gets overwritten.
+- A heading-level change migrates the earlier writer's headings in place and
+  keeps a reader for the old layout: the sync reads the file
+  before the writer replaces it.
+- Show a layout change as the real rendered text in chat and let the person
+  name the headings; they stay short, with no word repeated in two headings.
 
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
-  `## Quick Tasks` and is never dropped silently.
+  `# Quick Tasks` and is never dropped silently.
 - A ticked line becomes a report Commit after a question; a Commit refers to
   one Instruction at most (`source_ref`), so ticking two Instructions at once
   completes only the first.
@@ -233,15 +243,34 @@ consent it asks for three values — instance URL, agent key id, private vault p
 workplace `.env`, so it needs no command in the workplace. The offer of `sg`
 must run on every setup run, also when the values exist.
 
+- The setup appends its own `sg` line and changes no other line of the
+  shell file: never remove or rewrite a line the person has, even one an
+  earlier setup wrote — he removes an obsolete line himself.
+- A command name stays short and its most frequent subcommand is the bare
+  command, but `help` lists that subcommand under its own name next to the
+  others; a default that is only implied reads as a missing command.
+- The workplace wrapper is a shell function, not a `make` target or an alias:
+  an alias cannot forward arguments, and a make target breaks on a machine
+  whose checkout lacks it.
+- Before changing the command's behaviour, agree on the whole list of
+  commands in chat and print it in the final report; the person reads the
+  list, not the argparse choices.
+
 ## Working on the scripts
 
 - A change to what Compass.md shows is tested through `compass-update.py` and a
   test that reads the file when the routine is called.
 - Hunger is a number of days, so a test never asserts `hunger:Nd` by its value.
 - An interactive test forces a tty: without one the routine asks nothing and
-  moves lines to `## Quick Tasks`. Build test files with the real writer; a
+  moves lines to `# Quick Tasks`. Build test files with the real writer; a
   hand-written headline does not parse.
 - Strip `UV` from the environment of a subprocess that runs `make`.
+- A shell that exports `OBSIDIAN_VAULT_PATH` wins over the env file (the file fills
+  only missing keys): to run the routine against another vault, unset it
+  (`env -u OBSIDIAN_VAULT_PATH …`) — a real run that stops on the inherited
+  path is a false failure, not a code defect.
+- A test module is imported by its file name (`compass-update`), while the
+  subcommand is `compass`: never replace one with the other in bulk.
 - To debug a morning run, read `logs/<stamp>.log`: a run may report `ok` after
   every area failed, and a cron entry's `ok` says only that it ran.
 - `hermes cron` stores what a job runs in `~/.hermes/cron/jobs.json`.

@@ -100,9 +100,16 @@ Ask for the person's yes before each step that changes something.
      --default OBSIDIAN_VAULT_PATH="/path/to/the/folder/with/Compass.md"
    ```
 
-3. **Tell the person where `Compass.md` is.** It is the person's note with the
-   goals, the next steps and the plans. The person writes in it, so it lives
-   where the person works (see "Where things live" below).
+3. **Give the person their note.** `Compass.md` is the person's note with the
+   goals, the next steps and the plans, and the person edits it in Obsidian on
+   the person's computer — always; a note the person cannot open is no note.
+   When you run on the person's computer, install Obsidian and create or find
+   the vault yourself. When you run elsewhere, instruct the person to install
+   Obsidian and to run the install script of the suite: the `sg` command from
+   `shared-goals/skill` and the text tooling from `shared-goals/text-forge`,
+   optionally with a personal text as a fork of `bongiozzo/whattodo`. When the
+   person's Hermes Desktop app connects their computer, you can run these
+   steps yourself instead of instructing.
 
 4. **Show the goals and join.** Read the goals with `sg list` or the tool
    `sg_search_goals`. Ask which ones the person wants and, for each, the
@@ -124,9 +131,12 @@ Ask for the person's yes before each step that changes something.
 
 | Place | What is there |
 |---|---|
-| The agent's host, always | The skill set and the `.env` file with the key |
-| The person's computer, when the person has one and works on it | `Compass.md` in an Obsidian folder, and the `sg` command |
-| The agent's host, for a cloud agent | `Compass.md`; the person talks with the agent in chat and the agent uses the tools of `sg_mcp.py` |
+| The person's computer, always | `Compass.md` in an Obsidian vault, which the person edits; the `sg` command and its `.env`, from the suite |
+| The agent's host | The skill set and the `.env` file with the key |
+
+On one computer both rows are one folder. When the agent runs elsewhere, the
+agent reaches the note through the person's Hermes Desktop app, or the person
+runs `sg` in the terminal of the vault.
 
 To run the questions in chat, a cloud agent registers the MCP server of the
 skill: the section "MCP server for chat sessions" in

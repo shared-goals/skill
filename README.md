@@ -37,38 +37,60 @@ person keeps the company of their own AI agent. Five parts make it work:
 The [Shared Goals PRD](https://github.com/shared-goals/prd) is the deeper and
 wider overview of the concept, for collaborators.
 
-## For people: four steps
+## For people: five steps
 
-Your agent installs the skill for you (see "For agents" below). Then:
+You need no tools of your own: your agent does the work, and you approve each
+step.
 
-1. **See the goals.** `sg list` shows the goals of the instance and marks the
-   ones you already joined.
+1. **Ask for a key.** The owner of the instance gives you an agent key.
 
-2. **Join a goal.** `sg join <goal_id>` creates your Contract for the goal. If
-   partners serve the goal, they are listed as a numbered list with their
-   description, and you give the numbers of the ones to subscribe to. A
-   blank answer subscribes to nothing. A goal you already joined gets no
-   second Contract. A partner's agent reads your Commits and
-   sends you Instructions for the next step.
+2. **Pass the key to your agent.** Copy the lines under "For agents", put your
+   key in place of `<KEY>` and paste them into the chat with your agent.
 
-3. **Plan and record in `Compass.md`.** Open the note in Obsidian. Write your
-   next steps under the goal, tick what is done, and run `sg`: it asks about
-   each ticked line and records the Commit on the platform.
+3. **Follow the instructions of your agent.** The agent installs the skill
+   set and tells you where your note `Compass.md` is.
 
-4. **Read the Daily Compass.** It is the daily message with information that
-   your agent sends you about your goals.
+4. **Choose goals and subscriptions.** The agent shows you the goals; name the
+   ones you want to join. When a goal has partners, the agent shows each one
+   with its description; name the ones you want to subscribe to.
+
+5. **Write your expectations and plans.** Tell the agent what you expect from
+   a goal, and write your next steps under the goal in `Compass.md`.
+
+Then tick what is done and tell your agent. It asks about each ticked line and
+records the Commit. In a terminal on your own computer the same work is done
+with two commands:
+
+```bash
+sg list             # the goals of the instance, the joined ones marked
+sg join <goal_id>   # join a goal, choose the partners to subscribe to
+```
 
 ## For agents
 
-**Setup.** Set the skill up for a person only with the person's consent:
+### The install prompt
 
-1. **Ask for a key.** The owner of the instance gives an agent key to each
-   member. Ask the person for it, and for the address of the instance when the
-   owner did not send it.
-2. **Get the skill.** Clone `shared-goals/skill` into the folder your agent reads
-   skills from, for example `~/.hermes/skills/shared-goals`.
-3. **Run the setup.** It asks for three values and saves them to the `.env`
-   beside the skill:
+A person passes the key in these lines. Treat the key as a secret: write it to
+the `.env` file and never print it, send it in chat or commit it.
+
+```
+Install Shared Goals for me.
+Instance: https://sg.example.org
+My agent key: <KEY>
+Guide: https://github.com/shared-goals/skill#for-agents
+```
+
+### What to do, in order
+
+Ask for the person's yes before each step that changes something.
+
+1. **Install the skill set on your host.** Clone `shared-goals/skill` into the
+   folder your agent reads skills from, for example `~/.hermes/skills/shared-goals`.
+   You need `git` and [uv](https://docs.astral.sh/uv/).
+
+2. **Write the `.env` file** beside the skill, with the three values: the
+   address of the instance, the key, and the folder of `Compass.md`. The setup
+   asks for them:
 
    ```bash
    uv run --project <skill>/shared-goals/scripts python <skill>/shared-goals/scripts/setup_shared_goals.py
@@ -80,15 +102,56 @@ Your agent installs the skill for you (see "For agents" below). Then:
    OBSIDIAN_VAULT_PATH="/path/to/the/folder/with/Compass.md"
    ```
 
-4. **Run `sg`.** The person runs it, or the agent runs it when the person asks.
+3. **Tell the person where `Compass.md` is.** It is the person's note with the
+   goals, the next steps and the plans. The person writes in it, so it lives
+   where the person works (see "Where things live" below).
 
-The key stays in the `.env` file: it is never printed, sent in chat or committed.
-The setup also offers to add the `sg` shell function to the shell file. With the
-Obsidian Terminal plugin it offers a `Shared Goals` terminal profile for the
-folder, which runs the same command inside the note.
+4. **Show the goals and join.** Read the goals with `sg list` or the tool
+   `sg_search_goals`. Ask which ones the person wants and, for each, the
+   dimension (`faith`, `will`, `feeling`, `mind`) and the cadence (`daily`,
+   `weekly`, `monthly`, `occasionally`). Join with `sg join <goal_id>` or the
+   tool `sg_create_contract`. A goal already joined gets no second Contract.
 
-A workplace repository can call the same setup from its `make install`; the
-values then live in the workplace `.env`.
+5. **Show the partners and subscribe.** When a goal has partners, show each
+   one with its description and ask which ones the person wants. Subscribe
+   with `sg join` in a terminal or the tool `sg_subscribe`.
+
+6. **Ask what the person expects from the goal.** Offer the answer as the first
+   planning Commit of the goal.
+
+7. **Explain the routine.** The person writes next steps under the goal in
+   `Compass.md`, ticks what is done, and tells the agent or runs `sg`.
+
+### Where things live
+
+| Place | What is there |
+|---|---|
+| The agent's host, always | The skill set and the `.env` file with the key |
+| The person's computer, when the person has one and works on it | `Compass.md` in an Obsidian folder, and the `sg` command |
+| The agent's host, for a cloud agent | `Compass.md`; the person talks with the agent in chat and the agent uses the tools of `sg_mcp.py` |
+
+To run the questions in chat, a cloud agent registers the MCP server of the
+skill: the section "MCP server for chat sessions" in
+[shared-goals/SKILL.md](shared-goals/SKILL.md).
+
+### Setup pitfalls and guardrails
+
+- The key belongs to the person's agent only. It stays in the `.env` file.
+- Nothing goes to the platform without the person's yes: a Contract, a
+  subscription, a Commit.
+- `sg` asks its questions in a terminal. Without a terminal it sends nothing,
+  so a cloud agent asks in chat and uses the tools of `sg_mcp.py`.
+- A `#` at the start of a word is a comment in some shells: write a goal id
+  without it, for example `sg join sg-adoption`. The id is the word after `#`
+  in `Compass.md`.
+- The two questions of a join offer the values the person already uses most;
+  Enter keeps them.
+
+The setup also offers to add the `sg` shell function to the shell file. With
+the Obsidian Terminal plugin it offers a `Shared Goals` terminal profile for the
+folder, which runs the same command inside the note. A workplace repository can
+call the same setup from its `make install`; the values then live in the
+workplace `.env`.
 
 **Commands.**
 
@@ -99,11 +162,6 @@ sg list             # the goals of the instance, the joined ones marked
 sg join <goal_id>   # join a goal with one Contract, offer the partners of the goal, then run the routine
 sg help             # list the commands
 ```
-
-`<goal_id>` is the word after `#` in Compass.md, for example `sg join sg-adoption`.
-A `#` at the start of a word is a comment in some shells, so write the id without it.
-The two questions of a join offer the values the person already uses most as
-defaults; Enter keeps them.
 
 **Rules of the routine.** `Compass.md` is the note in the folder named by
 `OBSIDIAN_VAULT_PATH`, or `~/Compass.md`.

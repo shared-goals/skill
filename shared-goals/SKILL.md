@@ -14,6 +14,9 @@ the model of the platform, the scripts that talk to it, and the Compass routine.
 
 ## Boundaries
 
+The architecture of the skill set and the Daily Compass background are in
+[docs/architecture.md](docs/architecture.md).
+
 - This directory is the public repository `shared-goals/skill`. Never write
   personal names, area names, machine paths or keys into a tracked file; personal
   files (area yaml, a partner's prompt, deploy notes) live in `references/`,

@@ -22,119 +22,43 @@ These Hermes skills let an agent work with the [Shared Goals platform](https://g
 
 This repository owns the Hermes skills and the local client connector.
 
-## Architecture Boundary
+## What Shared Goals is
 
-The WTD workflow illustrates two distinct uses of Markdown:
+Shared Goals is a way for people to move together toward common goals. Each
+person keeps the company of their own AI agent. Five parts make it work:
 
-- **Private context:** `Compass.md` is a local Obsidian note. It is used by the
-	agent as working context for Shared Goals commits, next steps, and explicit
-	user-approved updates. The note itself stays local. The connector sends structured requests to the platform API; Daily Compass can also send derived context to the configured model and deliver its report to Telegram when sending is enabled.
-- **Public context:** a WTD repository (the reference is `bongiozzo/whattodo`) is a public
-	collection of reflective essays. `wtd-content-analyze`, a skill of the
-	[Text Forge repository](https://github.com/shared-goals/text-forge), uses Hindsight to find relevant ideas and
-	checks quotations against the published text or source checkout. The text,
-	not the memory projection, is authoritative.
+- **The person**, who chooses the goals and approves every step.
+- **The person's agent**, which reads and writes for the person.
+- **The platform instance**, which stores the goals and what people commit to them.
+- **Partners**, experts whose agents give advice on a goal.
+- **`Compass.md`**, the person's own note with the goals, the next steps and
+  the plans.
 
-This repo is the Hermes client connector for the Shared Goals platform. It does
-not publish WTD, build the public site, or own WTD reingest; those belong to the
-text repository and Text Forge tooling.
+The [Shared Goals PRD](https://github.com/shared-goals/prd) is the deeper and
+wider overview of the concept, for collaborators.
 
-On the user side the workspace itself is two-part, and both parts live in
-Obsidian: a **public workplace** — a clone of the forkable text repository
-(essay content + Makefile/CI machinery, edited in Obsidian with a terminal
-extension) — and a **private vault** with personal notes and `Compass.md`,
-which is never published. A `make install` in the workplace can link the two,
-interactively and only with explicit consent: it stores the instance URL,
-agent key id and private vault path in a local `.env` and installs a terminal
-profile into the vault so the interactive Compass update flow can be launched
-from the vault's own Obsidian window. The workplace repository never reads or
-writes anything in the private vault beyond `Compass.md`.
+## For people: four steps
 
-```mermaid
-flowchart LR
-		Compass["Private Compass.md<br/>local Obsidian note"]
-		WTD["public WTD Markdown<br/>(reference: bongiozzo/whattodo)"]
-		Forge["Text Forge<br/>editing, publishing, Hindsight projection"]
-		Skill["shared-goals skill<br/>Hermes client connector"]
-		API["Shared Goals instance<br/>agent REST API"]
-		PRD["Shared Goals PRD<br/>product source of truth"]
+Your agent installs the skill for you (see "For agents" below). Then:
 
-		WTD --> Forge
-		Forge --> Memory["Hindsight projection"]
-		Memory -. optional recall .-> Skill
-		Compass --> Skill
-		Skill --> API
-		PRD --> Skill
-		PRD --> API
-```
+1. **See the goals.** `sg list` shows the goals of the instance and marks the
+   ones you already joined.
 
-## Shared Goals Platform
+2. **Join a goal.** `sg join <goal_id>` creates your Contract for the goal. If
+   partners serve the goal, each one is shown with a short description and you
+   are asked whether to subscribe. A partner's agent reads your Commits and
+   sends you Instructions for the next step.
 
-Shared Goals is an open platform for social architects: people who commit time
-to shared purposes and multiply joy and Social Capital worldwide.
+3. **Plan and record in `Compass.md`.** Open the note in Obsidian. Write your
+   next steps under the goal, tick what is done, and run `sg`: it asks about
+   each ticked line and records the Commit on the platform.
 
-This repository includes skills that let an AI companion operate within that
-platform model: define goals, contracts, commits, and daily direction.
+4. **Read the Daily Compass.** It is the daily message with information that
+   your agent sends you about your goals.
 
-The product philosophy, including no comparison pressure and no leaderboards,
-is described in the [Shared Goals PRD](https://github.com/shared-goals/prd).
+## For agents
 
-## Platform workflows
-
-The platform model covers joining a shared Goal, setting a personal Contract, and logging a Commit. With the current connector an agent can:
-
-- Run a **Daily Compass** — a daily projection of active contracts across life dimensions
-- Consume the platform `GET /api/v1/compass/next-steps` feed when configured,
-  then merge those joined-contract next steps into the Daily Compass runtime
-- Provide the connector used by the WTD `sg` command to update
-  local `Compass.md` from the configured Shared Goals platform endpoint
-- Propose checked-off items as platform commits and submit them after user confirmation
-
-Daily Compass is the seed of something larger: a companion that asks each morning *"What do my contracts say about today?"* and helps the user feel the right proportion of time across dimensions of balanced life.
-
-## Skills In This Repo
-
-| Workflow | Skill | Role |
-|---|---|---|
-| Platform | `shared-goals` | Platform entities, API connector, and Daily Compass |
-| Platform | `sg-area-craft` | Develop and test local Daily Compass areas |
-
-The skills of the WTD text (`wtd-content-analyze`, `wtd-refactor`, `wtd-changelog`, `wtd-text-verify`) live in the [Text Forge repository](https://github.com/shared-goals/text-forge).
-
-
-## Local-Only Area Skills
-
-Personal area skills live in the local `areas/` directory alongside the public skills. Git ignores that directory; a fresh clone contains no personal areas.
-This prevents accidental publication of private context such as paths, hostnames, or personal mappings.
-
-## Four Dimensions
-
-Every Commit carries a `dimension_tag`:
-
-| Tag | Meaning |
-|-----|---------|
-| `faith` | Acting in uncertainty toward a meaningful path |
-| `will` | Obligations, contracts, routine |
-| `feeling` | Creativity, hobbies, subjective experience |
-| `mind` | Analysis, knowledge, cognitive work |
-
-Hunger-first principle: the dimension least fed recently gets attention first.
-
-## Daily Compass
-
-Daily Compass uses area status payloads to project the day across dimensions.
-When the platform supplies `dimension_order`, Compass uses it; otherwise it uses the fallback order. Local areas can report `[TBD]` when they have no data.
-
-The invariants the implementation must keep — immutable evidence, read-only
-memory, stateless model calls, platform-owned hunger order — are recorded in
-[docs/daily-compass-design.md](shared-goals/docs/daily-compass-design.md).
-
-### Updating Compass.md
-
-`compass-update.py` is the connector: it updates a local `Compass.md` from
-the Shared Goals platform. A person runs it as `sg`.
-
-**Setup.** An agent sets the skill up for a person, with the person's consent:
+**Setup.** Set the skill up for a person only with the person's consent:
 
 1. **Ask for a key.** The owner of the instance gives an agent key to each
    member. Ask the person for it, and for the address of the instance when the
@@ -169,7 +93,8 @@ values then live in the workplace `.env`.
 ```bash
 sg compass          # the questions about Commits and drafts, then Compass.md is written
                     # (`sg` alone runs this command)
-sg join <goal_id>   # join a goal with one Contract, then run the routine
+sg list             # the goals of the instance, the joined ones marked
+sg join <goal_id>   # join a goal with one Contract, offer the partners of the goal, then run the routine
 sg help             # list the commands
 ```
 
@@ -178,58 +103,25 @@ A `#` at the start of a word is a comment in some shells, so write the id withou
 The two questions of a join offer the values the person already uses most as
 defaults; Enter keeps them.
 
-**What the routine does.** `Compass.md` is the note in the vault named by
+**Rules of the routine.** `Compass.md` is the note in the folder named by
 `OBSIDIAN_VAULT_PATH`, or `~/Compass.md`.
 
 - A ticked line under a goal starts the Commit flow. One table shows what is
   ticked and the next steps; the routine asks for the minutes and a happy
   moment, and then whether to create the Commit. Nothing is sent without the
   person's yes. A no stops the whole routine and leaves Compass.md as it is:
-  change the lines and run `sg` again.
-- A line a person types under a goal is offered as a planning Commit (an
-  addition to the goal's next steps). A declined line moves to
-  `# Quick Tasks` and is never dropped.
-- A draft that a member's agent wrote for one of the owner's goals is
-  offered, one by one, for publication to the member.
+  the person changes the lines and runs `sg` again.
+- A line a person types under a goal is offered as a planning Commit. A
+  declined line moves to `# Quick Tasks` and is never dropped.
+- A draft that a partner's agent wrote for one of the owner's goals is offered,
+  one by one, for publication to the member.
+- The routine writes the sections `# Shared Goals`, `# Shared Goals requests`
+  and `# Quick Tasks`, and keeps everything else in the note as it is. A
+  person's own sections are level-1 headings too (`# TODO`).
 
-**Sections of Compass.md.** The routine writes two top-level sections,
-creates a third when a note is first written, and keeps everything else in
-the note as it is:
-
-| Section | Content |
-|---|---|
-| `# Shared Goals` | The owner's goals, one `##` heading per dimension, each goal with its next steps and published Instructions. |
-| `# Shared Goals requests` | While drafts exist: one `## <username>` group per member, each draft as a goal line with the draft indented under it. The section goes away when no draft is left. |
-| `# Quick Tasks` | The declined lines. The section is created when a note is first written. |
-
-A person's own sections are level-1 headings too (`# TODO`): a section
-written with `##` directly under a generated section reads as part of it.
-
-WTD reingest is intentionally not triggered here. Reingest of the public WTD
-text is initiated from the WTD/Text Forge workflow.
-
-## Area Skill Pattern
-
-An area skill typically has:
-
-1. `SKILL.md` with area instructions and `## Area signal`
-2. `scripts/daily-<area>-status.py` boundary script that emits strict JSON
-3. optional local config in `references/` files (gitignored)
-
-## Personal Configuration Safety
-
-Any personal area mapping/configuration belongs in `references/` files under local skills.
-These files must stay out of git.
-
-Example schema:
-
-```yaml
-name: Example Area
-dimensions: [faith, will]
-skill: example-area
-status: active
-notes: ""
-```
+The instructions of the `shared-goals` skill, the architecture of the skill set
+and the Daily Compass are in [shared-goals/SKILL.md](shared-goals/SKILL.md) and
+[shared-goals/docs/architecture.md](shared-goals/docs/architecture.md).
 
 ## Related
 

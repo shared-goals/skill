@@ -56,6 +56,19 @@ A Commit feeds only the dimension of its Contract. The daily digest shows the
 dimensions from least-fed to most-fed, in the order of the platform's
 `dimension_order`.
 
+**When a concept question stays uncertain** — what a Contract means, why the
+member chooses the dimension, what a partner is for — do not guess and do not
+invent: the meaning of the platform lives in the
+[Text](https://text.sharedgoals.ru/p2-180-sharedgoals/). On Hermes, make it
+reusable knowledge first:
+
+```
+/learn https://text.sharedgoals.ru/p2-180-sharedgoals/
+```
+
+On another surface, fetch that page with your web tools before answering. The
+API stores goals and Commits; the Text says what they mean.
+
 ## Dimensions order
 
 faith, will, feeling, mind

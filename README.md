@@ -100,7 +100,12 @@ Ask for the person's yes before each step that changes something.
      --default OBSIDIAN_VAULT_PATH="/path/to/the/folder/with/Compass.md"
    ```
 
-3. **Give the person their note.** `Compass.md` is the person's note with the
+3. **Learn the concept from the source.** The meaning of the platform lives in
+   the [Text](https://text.sharedgoals.ru/p2-180-sharedgoals/). On Hermes, run
+   `/learn https://text.sharedgoals.ru/p2-180-sharedgoals/` once; return to it
+   whenever a concept question stays uncertain.
+
+4. **Give the person their note.** `Compass.md` is the person's note with the
    goals, the next steps and the plans, and the person edits it in Obsidian on
    the person's computer — always; a note the person cannot open is no note.
    When you run on the person's computer, install Obsidian and create or find
@@ -111,20 +116,20 @@ Ask for the person's yes before each step that changes something.
    person's Hermes Desktop app connects their computer, you can run these
    steps yourself instead of instructing.
 
-4. **Show the goals and join.** Read the goals with `sg list` or the tool
+5. **Show the goals and join.** Read the goals with `sg list` or the tool
    `sg_search_goals`. Ask which ones the person wants and, for each, the
    dimension (`faith`, `will`, `feeling`, `mind`) and the cadence (`daily`,
    `weekly`, `monthly`, `occasionally`). Join with `sg join <goal_id>` or the
    tool `sg_create_contract`. A goal already joined gets no second Contract.
 
-5. **Show the partners and subscribe.** When a goal has partners, show each
+6. **Show the partners and subscribe.** When a goal has partners, show each
    one with its description and ask which ones the person wants. Subscribe
    with `sg join` in a terminal or the tool `sg_subscribe`.
 
-6. **Ask what the person expects from the goal.** Offer the answer as the first
+7. **Ask what the person expects from the goal.** Offer the answer as the first
    planning Commit of the goal.
 
-7. **Explain the routine.** The person writes next steps under the goal in
+8. **Explain the routine.** The person writes next steps under the goal in
    `Compass.md`, ticks what is done, and tells the agent or runs `sg`.
 
 ### Where things live

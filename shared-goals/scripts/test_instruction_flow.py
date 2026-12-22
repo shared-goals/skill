@@ -180,7 +180,11 @@ def platform(monkeypatch):
 
     def fake_urlopen(request, timeout=0):
         calls.append(
-            (request.method, json.loads(request.data or b"null"), request.full_url)
+            (
+                getattr(request, "method", "GET"),
+                json.loads(request.data or b"null"),
+                request.full_url,
+            )
         )
         return _FakeResponse(200, {"ok": True})
 
@@ -1097,6 +1101,148 @@ def test_a_goal_without_steps_is_written_and_its_first_typed_line_is_offered(
     assert (body["kind"], body["next_step"]) == ("planning", "My first step")
 
 
+def _join_with_partners(platform, monkeypatch, partners, answer):
+    """Join one goal whose partner list is `partners`; `answer` is the answer
+    to the subscription question. Returns what the routine sent."""
+    import sys
+
+    calls = platform
+
+    def dispatch(request, timeout=0):
+        calls.append(
+            (
+                getattr(request, "method", "GET"),
+                json.loads(request.data or b"null"),
+                request.full_url,
+            )
+        )
+        if "partners" in request.full_url:
+            return _FakeResponse(200, {"partners": partners})
+        return _FakeResponse(200, {"ok": True, "contract_id": "c-1"})
+
+    monkeypatch.setattr(sgp, "urlopen", dispatch)
+
+    class AnswerPrompt:
+        @classmethod
+        def ask(cls, prompt, default=None, console=None, **kwargs):
+            return str(answer)
+
+    monkeypatch.setattr(compass_update, "Prompt", AnswerPrompt)
+
+    class AnswerConfirm(AnswerPrompt):
+        @classmethod
+        def ask(cls, prompt, default=None, console=None, **kwargs):
+            return str(answer) == "y"
+
+    # The same canned answer on both prompting paths.
+    monkeypatch.setattr(compass_update, "Confirm", AnswerConfirm, raising=False)
+    monkeypatch.setattr(compass_update, "fetch_active_contracts", dict)
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
+    )
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "compass-update.py",
+            "--compass-path",
+            "/tmp/Compass.md",
+            "join",
+            "sg-new",
+            "--dimension",
+            "faith",
+            "--cadence",
+            "weekly",
+        ],
+    )
+    return calls
+
+
+AGENT_FORGE = {
+    "partner_id": "agent-forge",
+    "name": "Agent Forge",
+    "description": "Turns a member's Commits into Instructions.",
+}
+
+
+def test_a_join_shows_the_partners_of_the_goal_and_subscribes_on_yes(
+    platform, monkeypatch, capsys
+):
+    """After the Contract exists, each partner of the goal is shown with its
+    description, and a yes subscribes the new Contract to it."""
+    calls = _join_with_partners(platform, monkeypatch, [AGENT_FORGE], answer="y")
+
+    assert compass_update.main() == 0
+    assert (
+        "Agent Forge: Turns a member's Commits into Instructions."
+        in capsys.readouterr().out
+    )
+    subscription = [call for call in calls if "subscription" in call[2]]
+    assert [(call[0], call[1]) for call in subscription] == [
+        ("POST", {"partner_id": "agent-forge", "user_approved": True})
+    ]
+    assert subscription[0][2].endswith("/api/v1/contracts/c-1/subscription")
+
+
+def test_a_declined_partner_is_not_subscribed(platform, monkeypatch):
+    _join_with_partners(platform, monkeypatch, [AGENT_FORGE], answer="n")
+
+    assert compass_update.main() == 0
+    assert not any("subscription" in call[2] for call in platform)
+
+
+def test_a_goal_without_partners_adds_no_question(platform, monkeypatch, capsys):
+    _join_with_partners(platform, monkeypatch, [], answer="y")
+
+    assert compass_update.main() == 0
+    assert "Subscribe" not in capsys.readouterr().out
+
+
+def test_list_shows_the_goals_and_marks_the_joined_ones(
+    platform, tmp_path, capsys, monkeypatch
+):
+    """`sg list` shows the public goals of the instance with a short line
+    each, and says which ones the person already joined."""
+    import sys
+
+    monkeypatch.setattr(
+        compass_update,
+        "fetch_public_goals",
+        lambda: [
+            {
+                "goal_id": "sg-writing",
+                "title": "Writing Personal WTD text",
+                "description": "Write a text.",
+            },
+            {
+                "goal_id": "sg-adoption",
+                "title": "Adopt Shared Goals",
+                "description": "Bring it to your team.",
+            },
+        ],
+    )
+    monkeypatch.setattr(
+        compass_update,
+        "fetch_active_contracts",
+        lambda: {"sg-writing": MEMBER_CONTRACT},
+    )
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
+    path = tmp_path / "Compass.md"
+    monkeypatch.setattr(
+        sys, "argv", ["compass-update.py", "--compass-path", str(path), "list"]
+    )
+
+    assert compass_update.main() == 0
+
+    out = capsys.readouterr().out
+    assert "sg-adoption Adopt Shared Goals" in out
+    assert "    Bring it to your team." in out
+    assert "sg-writing Writing Personal WTD text (joined)" in out
+    assert out.count("(joined)") == 1
+    assert not path.exists()
+
+
 def test_main_join_takes_the_members_usual_values_as_defaults(tmp_path, monkeypatch):
     """The values the member already uses most are the defaults of the two
     questions: a blank answer keeps them. With no Contract yet the cadence
@@ -1165,7 +1311,11 @@ def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkey
 
     def fake_urlopen(request, timeout=0):
         calls.append(
-            (request.method, json.loads(request.data or b"null"), request.full_url)
+            (
+                getattr(request, "method", "GET"),
+                json.loads(request.data or b"null"),
+                request.full_url,
+            )
         )
         return _FakeResponse(200, {"ok": True})
 
@@ -1336,7 +1486,9 @@ def test_main_join_without_terminal_requires_only_the_dimension(monkeypatch, cap
     sent: list = []
 
     def record(request, timeout=0):
-        sent.append((request.method, json.loads(request.data or b"null")))
+        sent.append(
+            (getattr(request, "method", "GET"), json.loads(request.data or b"null"))
+        )
         return _FakeResponse(200, {"ok": True})
 
     monkeypatch.setattr(sgp, "urlopen", record)
@@ -1346,7 +1498,8 @@ def test_main_join_without_terminal_requires_only_the_dimension(monkeypatch, cap
     )
     monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
     assert compass_update.main() == 0
-    assert [(method, body["cadence"]) for method, body in sent] == [("POST", "weekly")]
+    posts = [(method, body) for method, body in sent if method == "POST"]
+    assert [(method, body["cadence"]) for method, body in posts] == [("POST", "weekly")]
 
 
 def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
@@ -1369,7 +1522,7 @@ def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
     monkeypatch.setattr(compass_update, "Prompt", RecordingPrompt)
 
     def fake_urlopen(request, timeout=0):
-        events.append(f"send:{request.method}:{request.full_url}")
+        events.append(f"send:{getattr(request, 'method', 'GET')}:{request.full_url}")
         return _FakeResponse(200, {"ok": True})
 
     monkeypatch.setattr(sgp, "urlopen", fake_urlopen)

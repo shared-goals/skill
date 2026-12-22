@@ -39,7 +39,9 @@ def platform(monkeypatch):
 
     def fake_urlopen(request, timeout=0):
         requests.append(request)
-        return FakeResponse({"method": request.method, "path": request.full_url})
+        return FakeResponse(
+            {"method": getattr(request, "method", "GET"), "path": request.full_url}
+        )
 
     monkeypatch.setattr(sg_mcp, "urlopen", fake_urlopen)
     monkeypatch.setenv("SHARED_GOALS_API_BASE_URL", "https://sg.example/")
@@ -139,7 +141,7 @@ def test_write_tools_send_the_documented_request(
     result = sg_mcp.handle("tools/call", {"name": tool, "arguments": arguments})
     assert result["isError"] is False
     request = platform[0]
-    assert request.method == method
+    assert getattr(request, "method", "GET") == method
     assert request.full_url == "https://sg.example" + path
     if body is not None:
         assert json.loads(request.data) == body

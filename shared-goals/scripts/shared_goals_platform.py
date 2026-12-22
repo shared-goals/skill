@@ -590,6 +590,69 @@ def create_draft_instruction(
     return _request_json_write(request, timeout)
 
 
+def fetch_public_goals() -> list[dict[str, Any]] | None:
+    """The public goals of the instance, or None when the instance is not
+    configured or cannot be reached."""
+    built = _agent_request("api/v1/goals")
+    if built is None:
+        return None
+    payload = _request_json(*built)
+    goals = payload.get("goals") if isinstance(payload, dict) else None
+    return goals if isinstance(goals, list) else []
+
+
+def fetch_goal_partners(goal_id: str) -> list[dict[str, Any]]:
+    """The partners of one goal: what a member is offered at a join. An
+    instance without the partners of the goal reads as an empty list."""
+    built = _agent_request(
+        f"api/v1/goals/{quote(str(goal_id).strip(), safe='')}/partners"
+    )
+    if built is None:
+        return []
+    payload = _request_json(*built)
+    partners = payload.get("partners") if isinstance(payload, dict) else None
+    return partners if isinstance(partners, list) else []
+
+
+def subscribe_contract(contract_id: str, partner_id: str) -> dict[str, Any] | None:
+    """Link the member's Contract to a partner, on the person's yes."""
+    built = _agent_request(
+        f"api/v1/contracts/{quote(str(contract_id), safe='')}/subscription",
+        method="POST",
+        body={"partner_id": partner_id, "user_approved": True},
+    )
+    if built is None:
+        return None
+    return _request_json_write(*built)
+
+
+def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
+    """Show each partner of the goal with its description and ask whether to
+    subscribe the Contract to it. Nothing is asked or sent without a terminal.
+    Returns the names of the partners the person subscribed to."""
+    partners = fetch_goal_partners(goal_id)
+    if not partners:
+        return []
+    for partner in partners:
+        name = str(partner.get("name") or partner.get("partner_id", ""))
+        print(f"{name}: {partner.get('description', '')}".rstrip())
+    if not sys.stdin.isatty():
+        print("Run `sg join` in a terminal to subscribe to a partner.")
+        return []
+    subscribed = []
+    for partner in partners:
+        partner_id = str(partner.get("partner_id", ""))
+        name = str(partner.get("name") or partner_id)
+        if ui.yes_no(f"Subscribe to '{name}'?", default=True):
+            try:
+                subscribe_contract(contract_id, partner_id)
+            except RuntimeError as exc:
+                print(f"Subscription to '{name}' failed: {exc}", file=sys.stderr)
+                continue
+            subscribed.append(name)
+    return subscribed
+
+
 def create_contract(
     goal_id: str,
     *,

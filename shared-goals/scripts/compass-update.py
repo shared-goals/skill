@@ -18,6 +18,8 @@ from shared_goals_platform import (
     create_contract,
     fetch_active_contracts,
     fetch_platform_shared_goals,
+    fetch_public_goals,
+    offer_partners,
     sync_compass_tasks,
     update_compass_markdown,
 )
@@ -103,6 +105,16 @@ class RichUI:
         if not raw:
             return default
         return raw in {"y", "yes"}
+
+    def show_goals(self, goals: list[dict], joined: set[str]) -> None:
+        """The goals of the instance, one line per goal with its description
+        under it; the goals the person already joined are marked."""
+        say = self.console.print if self.console else print
+        for goal in goals:
+            goal_id = str(goal.get("goal_id", ""))
+            mark = " (joined)" if goal_id in joined else ""
+            say(f"[cyan]{goal_id}[/cyan] {goal.get('title', '')}{mark}")
+            say(f"    {goal.get('description', '')}")
 
     def optional_minutes(
         self, goal_title: str, *, default: int | None = None
@@ -201,8 +213,10 @@ JOIN_CADENCE_HINT = " | ".join(JOIN_CADENCES)
 HELP_TEXT = """Commands:
   sg compass          Ask about the Commits and the drafts, then write Compass.md
                       (`sg` alone runs this command)
+  sg list             Show the goals of the instance and mark the ones you joined
   sg join <goal_id>   Join a goal with one Contract, then run the routine
-                      (the id is the word after # in Compass.md)
+                      (the id is the word after # in Compass.md); the partners
+                      of the goal are offered for a subscription
   sg help             Show this list
 Options of join: --dimension, --cadence, --time; a missing value is asked for
 with a default, which Enter keeps."""
@@ -231,7 +245,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "command",
         nargs="?",
-        choices=["compass", "join", "help"],
+        choices=["compass", "join", "list", "help"],
         default="compass",
         help="What to do: `compass` (the default, so `sg` alone runs it) writes "
         "Compass.md and offers the Commits; `join GOAL_ID` joins one goal with a "
@@ -350,17 +364,21 @@ def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
             )
             return False
     try:
-        create_contract(
+        response = create_contract(
             goal_id, dimension=dimension, cadence=cadence, time_minutes=time_minutes
         )
     except RuntimeError as exc:
         print(f"Join failed: {exc}", file=sys.stderr)
         return False
+    contract_id = str((response or {}).get("contract_id", ""))
+    subscribed = offer_partners(ui, contract_id, goal_id)
     print(
         f"Joined #{goal_id} ({dimension}, {cadence}). The goal is in Compass.md: "
         "write its first steps under it, then run `sg` again to offer them "
         "as a planning Commit."
     )
+    if subscribed:
+        print(f"Subscribed to: {', '.join(subscribed)}.")
     return True
 
 
@@ -379,6 +397,15 @@ def main() -> int:
     # the routine below reads the goal it just joined back from the feed.
     if args.command == "help":
         print(HELP_TEXT)
+        return 0
+
+    if args.command == "list":
+        goals = fetch_public_goals()
+        if goals is None:
+            print("Shared Goals platform unavailable.", file=sys.stderr)
+            return 1
+        joined = set(fetch_active_contracts())
+        RichUI(console).show_goals(goals, joined)
         return 0
 
     if args.command == "join" and not _run_join(args, RichUI(console)):

@@ -100,8 +100,6 @@ Daily Compass is the seed of something larger: a companion that asks each mornin
 | Text and learning | `wtd-content-analyze` | Compare outside material with WTD, verifying quotations against the source |
 | Text and learning | [`wtd-refactor`](wtd-refactor/SKILL.md) | Pilot: review a chapter for meaning-preserving cuts and stronger links, or check a revision for losses; report only, no edits |
 | Text and learning | `wtd-changelog` | Draft a digest of meaningful changes between revisions of WTD |
-| Text and learning | `lesson-maker` | Turn a topic or reviewed analysis into a self-contained HTML lesson |
-| Text and learning | `english-practice` | Correct the author's English in conversation and track recurring error patterns |
 
 ## Local-Only Area Skills
 
@@ -135,21 +133,35 @@ memory, stateless model calls, platform-owned hunger order — are recorded in
 `compass-update.py` is the connector: it updates a local `Compass.md` from
 the Shared Goals platform. A person runs it as `sg`.
 
-**Setup.** A workplace (a repository such as `bongiozzo/whattodo`) runs
-`make install`. It asks for the missing values and saves them to the
-workplace `.env`:
+**Setup.** An agent sets the skill up for a person, with the person's consent:
 
-```dotenv
-SHARED_GOALS_API_BASE_URL=https://sg.example.org
-SHARED_GOALS_AGENT_KEY_ID=example-agent-key
-OBSIDIAN_VAULT_PATH="/path/to/the/private/vault"
-```
+1. **Ask for a key.** The owner of the instance gives an agent key to each
+   member. Ask the person for it, and for the address of the instance when the
+   owner did not send it.
+2. **Get the skill.** Clone `shared-goals/skill` into the folder your agent reads
+   skills from, for example `~/.hermes/skills/shared-goals`.
+3. **Run the setup.** It asks for three values and saves them to the `.env`
+   beside the skill:
 
-The setup also offers to add the `sg` shell function to the shell file. The
-function finds the workplace `.env` and the scripts of this skill by itself,
-so the workplace needs no command of its own. With the Obsidian Terminal
-plugin it offers a `Shared Goals` terminal profile for the vault, which
-runs the same command inside the note.
+   ```bash
+   uv run --project <skill>/shared-goals/scripts python <skill>/shared-goals/scripts/setup_shared_goals.py
+   ```
+
+   ```dotenv
+   SHARED_GOALS_API_BASE_URL=https://sg.example.org
+   SHARED_GOALS_AGENT_KEY_ID=example-agent-key
+   OBSIDIAN_VAULT_PATH="/path/to/the/folder/with/Compass.md"
+   ```
+
+4. **Run `sg`.** The person runs it, or the agent runs it when the person asks.
+
+The key stays in the `.env` file: it is never printed, sent in chat or committed.
+The setup also offers to add the `sg` shell function to the shell file. With the
+Obsidian Terminal plugin it offers a `Shared Goals` terminal profile for the
+folder, which runs the same command inside the note.
+
+A workplace repository can call the same setup from its `make install`; the
+values then live in the workplace `.env`.
 
 **Commands.**
 

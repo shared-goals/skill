@@ -447,9 +447,23 @@ class TestHomeExpansion:
 
 
 class TestCli:
-    def test_env_file_is_required(self, capsys):
-        assert setup.main([]) == 1
-        assert "--env-file is required" in capsys.readouterr().err
+    def test_no_arguments_configure_the_skill_own_env_file(self, monkeypatch):
+        """A member may have no workplace repository that keeps a `.env`: run
+        with no arguments, the setup reads and writes the `.env` beside the
+        skill, and `sg` points there."""
+        skill = pathlib.Path("/skills/shared-goals")
+        monkeypatch.setattr(setup, "SKILL_SCRIPTS", skill / "scripts")
+        seen = {}
+
+        def capture(args):
+            seen["env"] = pathlib.Path(args.env_file)
+            return 0
+
+        monkeypatch.setattr(setup, "run", capture)
+
+        assert setup.main([]) == 0
+        assert seen["env"] == skill / ".env"
+        assert setup.parse_args([]).workplace == str(skill)
 
     def test_defaults_cover_what_is_asked(self, workplace, vault):
         """--default answers a key silently; the rest are still asked.

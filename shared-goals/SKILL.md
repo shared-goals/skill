@@ -19,7 +19,8 @@ the model of the platform, the scripts that talk to it, and the Compass routine.
   files (area yaml, a partner's prompt, deploy notes) live in `references/`,
   which is never committed.
 - The skill carries connector logic only. `sg` is the skill's command; the
-  workplace repository only runs the setup through `make install`.
+  an agent runs the setup directly, or a workplace repository runs it through
+  `make install`.
 - The README of this repository is the one home of what `sg` does and of the
   Compass.md sections; a workplace README only links to it.
 - Scripts read three sections of this file by heading: keep `## Dimensions order`,
@@ -96,7 +97,7 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 | `sg_mcp.py` | The platform as tools for a chat session. |
 | `partner_drafts.py` | The drafting job of a partner connector. |
 | `sg_register_text.py` | Registers, lists or removes a public text. |
-| `setup_shared_goals.py`, `terminal_profile.py` | The onboarding a workplace `make install` calls. |
+| `setup_shared_goals.py`, `terminal_profile.py` | The onboarding an agent runs for a person; a workplace `make install` can call it too. |
 
 ## Compass.md
 
@@ -225,13 +226,14 @@ and the exact repository URL with the author, run `sg_register_text.py --repo
 
 ## Setup for a member
 
-The workplace's `make install` runs `setup_shared_goals.py`. With the person's
-consent it asks for three values — instance URL, agent key id, private vault path
-— saves them to the workplace `.env`, and offers the `sg` command and the
-`Shared Goals` terminal profile for the vault, on every setup run. A run
-without a terminal skips. `sg` is a shell function that calls this skill's
-`compass-update.py` with the workplace `.env`, so it needs no command in the
-workplace.
+An agent runs `setup_shared_goals.py` for a person, with the person's
+consent. It asks for three values — instance URL, agent key id, and the path of
+the folder that holds `Compass.md` — and saves them to the `.env` beside the
+skill, or to the workplace `.env` when a workplace's `make install` calls it. On
+every setup run it offers the `sg` command and the `Shared Goals` terminal
+profile for the folder. A run without a terminal skips. `sg` is a shell function
+that calls this skill's `compass-update.py` with that `.env`, so nothing else
+has to be installed beside the skill.
 
 - The setup appends its own `sg` line and changes no other line of the
   shell file; the person removes an obsolete line himself.
@@ -247,7 +249,9 @@ workplace.
   in some shells): accept a goal tag with and without `#`, and when a
   required argument is missing, say how to write it instead of sending the
   request. A question with allowed values offers what the person already uses
-  most as its default, so Enter keeps it.
+  most as its default, so Enter keeps it. An error names what the person can
+  act on — the goal that is missing and where to check its id — and shows
+  the status and raw detail only when the instance gave no code of its own.
 
 ## Working on the scripts
 

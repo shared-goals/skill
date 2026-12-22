@@ -1,6 +1,8 @@
 """Shared Goals onboarding: ask for what `.env` lacks, save it, wire the vault.
 
-This is the whole interactive half of `make install`. It used to be ~40 lines of
+Run with no arguments, it configures the `.env` beside this skill: a member
+needs no workplace repository. This is also the whole interactive half of
+`make install`. It used to be ~40 lines of
 shell in a content repo's Makefile — a `while :` loop per key, a hand-rolled
 `grep -v`/`mv` upsert, and a `$HOME`-prefix dance — which made it untestable and
 made every behavior change a fork-rebase event. It lives here, in the connector
@@ -249,7 +251,8 @@ def _home_relative(text: str) -> str:
 
 
 def sg_command(workplace: str) -> str:
-    """The routine as one command: the skill's script, the workplace's .env.
+    """The routine as one command: the skill's script and the `.env` of the
+    folder given (a workplace, or the skill's own folder).
 
     `sg` is a shell function around this line, and the vault's Terminal
     profile runs the line itself (that shell reads no rc file).
@@ -311,12 +314,15 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         description="Configure the Shared Goals integration (.env + vault profile).",
     )
     parser.add_argument(
-        "--env-file", default=None, help="workplace .env to read and write (required)"
+        "--env-file",
+        default=str(SKILL_SCRIPTS.parent / ".env"),
+        help="the .env to read and write (default: the .env beside this skill)",
     )
     parser.add_argument(
         "--workplace",
-        default=".",
-        help="workplace repo root the vault profile will call make in",
+        default=str(SKILL_SCRIPTS.parent),
+        help="folder that keeps the .env of a relative --env-file "
+        "(default: this skill's own folder)",
     )
     parser.add_argument(
         "--profile-name",
@@ -486,12 +492,6 @@ def _install_profile(
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else list(argv))
-    if not args.env_file:
-        print(
-            "ERROR: --env-file is required (the workplace .env to configure)",
-            file=sys.stderr,
-        )
-        return EXIT_FAILED
     return run(args)
 
 

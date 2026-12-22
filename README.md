@@ -47,7 +47,8 @@ Your agent installs the skill for you (see "For agents" below). Then:
 2. **Join a goal.** `sg join <goal_id>` creates your Contract for the goal. If
    partners serve the goal, they are listed as a numbered list with their
    description, and you give the numbers of the ones to subscribe to. A
-   blank answer subscribes to nothing. A partner's agent reads your Commits and
+   blank answer subscribes to nothing. A goal you already joined gets no
+   second Contract. A partner's agent reads your Commits and
    sends you Instructions for the next step.
 
 3. **Plan and record in `Compass.md`.** Open the note in Obsidian. Write your

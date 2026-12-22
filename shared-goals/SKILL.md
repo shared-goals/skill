@@ -80,8 +80,11 @@ the person agreed to that change. The list follows the instance repository's
   goal's next step.
 
 Partners and Instructions: the member's agent reads, the partner owner's agent
-writes. The owner registers a connector (`POST /api/v1/partners`, a lowercase
-`partner_id`), a member links a Contract to it, the owner drafts and publishes
+writes. The owner registers a connector (`POST /api/v1/partners`: a lowercase
+`partner_id`, a `name`, a `description` and the `goal_ids` it serves — one or
+more), a member's agent reads the partners to offer with
+`GET /api/v1/goals/{goal_id}/partners` (the caller's own partner is left out:
+nobody subscribes to the connector of their own user), the member links a Contract to one, the owner drafts and publishes
 an Instruction for each subscribed Contract, and the member reads the
 published Instructions and the advice for a Contract. The routes and their
 fields are listed in the instance repository. What the list does not say:
@@ -121,6 +124,9 @@ section.
 - Any non-empty line under a goal headline is a task. A line a person types
   there is offered as a planning Commit; if declined, it moves to
   `# Quick Tasks` and is never dropped silently.
+- A goal the member already joined gets no second Contract: `sg join` says
+  "You already joined #<goal_id> (dimension, cadence)" and sends nothing, so
+  the goal is not listed twice in Compass.md.
 - A goal just joined has no Commit and so no next step. The compass feed
   carries it all the same, the writer shows it as a headline alone, and the
   first line typed under it is offered as a planning Commit.
@@ -277,8 +283,9 @@ has to be installed beside the skill.
   sections must equal the original.
 - Build test files with the real writer (a hand-written headline does not
   parse), never assert `hunger:Nd` by its value, and force a tty in an
-  interactive test: without one the routine asks nothing and moves lines to
-  `# Quick Tasks`.
+  interactive test: without one the routine asks nothing, moves lines to
+  `# Quick Tasks`, and offers no ticked line — the tick disappears when the
+  note is rendered from the feed.
 - The shell of a test run leaks into it: a shell that exports
   `OBSIDIAN_VAULT_PATH` wins over the env file (unset it with `env -u`), and
   `UV` breaks a subprocess that runs `make` (strip it).
@@ -300,7 +307,10 @@ has to be installed beside the skill.
   test that counts what was sent filters by method or URL — a new read call
   (the partners of a goal after a join) adds a GET to the same record. A
   question reads its answer through `builtins.input`: patch that name
-  (`monkeypatch.setattr("builtins.input", ...)`), never a prompt class.
+  (`monkeypatch.setattr("builtins.input", ...)`), never a prompt class. A
+  question that refuses an answer asks again: give the refused answers as
+  `side_effect=["-5", ""]` ending in a blank — a double that returns the
+  same refused value forever hangs the loop and the whole test run.
 - All output of `sg` follows one style: a titled block, bullets (`•`) for
   lists, a numbered list when the person answers with the numbers of the items
   to pick (blank = nothing), and long text in an indented block — built with
@@ -310,6 +320,9 @@ has to be installed beside the skill.
   paths (Rich and plain) let the tests pass on the path a person never runs.
   The questions go through one `TerminalUI` and `input()`. Test such output
   on the printed lines and on what was sent.
+- Run the formatter on the files the task changed only: formatting the whole
+  tree rewrites files the task did not touch and mixes their hunks into the
+  change.
 - A morning run may report `ok` after every area failed: read
   `logs/<stamp>.log`. What a cron job runs is stored in `~/.hermes/cron/jobs.json`.
 - Platform Commits store `created_at` as naive UTC.

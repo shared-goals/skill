@@ -1628,3 +1628,34 @@ def test_without_a_terminal_sg_asks_nothing_and_sends_nothing(
     assert not any(method == "POST" for method, _, _ in platform)
     assert "Rewrite the opening." in path.read_text()
     assert "Create this Commit?" not in capsys.readouterr().out
+
+
+def test_a_goal_already_joined_gets_no_second_contract(
+    platform, tmp_path, monkeypatch, capsys
+):
+    """A member who runs `sg join` on a goal they already joined gets a second
+    Contract, and a second line in Compass.md. The join says so and sends
+    nothing; the routine still runs."""
+    import sys
+
+    path = tmp_path / "Compass.md"
+    path.write_text("# Compass\n\n## Day Notes\n\n", encoding="utf-8")
+    monkeypatch.setattr(
+        compass_update,
+        "fetch_active_contracts",
+        lambda: {"sg-new": {"dimension": "faith", "cadence": "weekly"}},
+    )
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
+    )
+    monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["compass-update.py", "--compass-path", str(path), "join", "sg-new"],
+    )
+
+    assert compass_update.main() == 0
+
+    assert not any(method == "POST" for method, _, _ in platform)
+    assert "You already joined #sg-new (faith, weekly)." in capsys.readouterr().out

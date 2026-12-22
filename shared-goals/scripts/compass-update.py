@@ -272,12 +272,26 @@ def _join_defaults(contracts: dict[str, dict]) -> tuple[str | None, str]:
     ) or "weekly"
 
 
+def _already_joined(contracts: dict[str, dict], goal_id: str) -> bool:
+    """Say so when the member already has a Contract on the goal: a second one
+    would put the goal in Compass.md twice."""
+    existing = contracts.get(goal_id)
+    if not existing:
+        return False
+    print(
+        f"You already joined #{goal_id} "
+        f"({existing.get('dimension')}, {existing.get('cadence')})."
+    )
+    return True
+
+
 def _run_join(args: argparse.Namespace, ui: TerminalUI) -> bool:
     """Join the goal named after `join`; True on success.
 
     Every value is settled before the request is sent: on a terminal a missing
     dimension/cadence is asked for, outside one it is an error. A join is one
-    Contract and nothing else — no Commit is created for it.
+    Contract and nothing else — no Commit is created for it, and a goal the
+    member already joined gets no second Contract.
     """
     goal_id = str(args.goal_id or "").strip().removeprefix("#")
     if not goal_id:
@@ -288,10 +302,11 @@ def _run_join(args: argparse.Namespace, ui: TerminalUI) -> bool:
             file=sys.stderr,
         )
         return False
-    # The usual values are read only when they can become defaults of a
-    # question; a run without a terminal sends nothing before every value
-    # that has no default is settled.
+    # A run without a terminal sends nothing before every value that has no
+    # default is settled; its Contracts are read right before the request.
     contracts = fetch_active_contracts() if sys.stdin.isatty() else {}
+    if _already_joined(contracts, goal_id):
+        return True
     dimension_default, cadence_default = _join_defaults(contracts)
     dimension = _collect_join_value(
         ui, "dimension", args.dimension, JOIN_DIMENSIONS, dimension_default
@@ -314,6 +329,9 @@ def _run_join(args: argparse.Namespace, ui: TerminalUI) -> bool:
                 file=sys.stderr,
             )
             return False
+    if not contracts:
+        if _already_joined(fetch_active_contracts(), goal_id):
+            return True
     try:
         response = create_contract(
             goal_id, dimension=dimension, cadence=cadence, time_minutes=time_minutes

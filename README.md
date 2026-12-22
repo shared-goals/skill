@@ -88,18 +88,16 @@ Ask for the person's yes before each step that changes something.
    folder your agent reads skills from, for example `~/.hermes/skills/shared-goals`.
    You need `git` and [uv](https://docs.astral.sh/uv/).
 
-2. **Write the `.env` file** beside the skill, with the three values: the
-   address of the instance, the key, and the folder of `Compass.md`. The setup
-   asks for them:
+2. **Write the `.env` file** beside the skill with the three values: the
+   address of the instance, the key, and the folder of `Compass.md`. Without
+   a terminal the setup writes the file when all three are given; in a
+   terminal it asks for them:
 
    ```bash
-   uv run --project <skill>/shared-goals/scripts python <skill>/shared-goals/scripts/setup_shared_goals.py
-   ```
-
-   ```dotenv
-   SHARED_GOALS_API_BASE_URL=https://sg.example.org
-   SHARED_GOALS_AGENT_KEY_ID=example-agent-key
-   OBSIDIAN_VAULT_PATH="/path/to/the/folder/with/Compass.md"
+   uv run --project <skill>/shared-goals/scripts python <skill>/shared-goals/scripts/setup_shared_goals.py --no-profile \
+     --default SHARED_GOALS_API_BASE_URL=https://sg.example.org \
+     --default SHARED_GOALS_AGENT_KEY_ID=<KEY> \
+     --default OBSIDIAN_VAULT_PATH="/path/to/the/folder/with/Compass.md"
    ```
 
 3. **Tell the person where `Compass.md` is.** It is the person's note with the

@@ -329,9 +329,8 @@ def _run_join(args: argparse.Namespace, ui: TerminalUI) -> bool:
                 file=sys.stderr,
             )
             return False
-    if not contracts:
-        if _already_joined(fetch_active_contracts(), goal_id):
-            return True
+    if not contracts and _already_joined(fetch_active_contracts(), goal_id):
+        return True
     try:
         response = create_contract(
             goal_id, dimension=dimension, cadence=cadence, time_minutes=time_minutes

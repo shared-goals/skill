@@ -446,6 +446,60 @@ class TestHomeExpansion:
         assert setup.expand_home(given) == expected
 
 
+class TestAgentSetup:
+    """An agent has no terminal: the person gave every value in the install
+    prompt, and the agent passes them with --default."""
+
+    def test_every_value_given_writes_the_env_without_a_terminal(
+        self, workplace, tmp_path
+    ):
+        env = workplace / ".env"
+        vault = tmp_path / "Vault"
+        vault.mkdir()
+
+        rc = setup.run(
+            args_of(
+                env,
+                "--no-profile",
+                defaults=[
+                    f"{setup.API_URL_KEY}=https://sg.example.org",
+                    f"{setup.AGENT_KEY_ID_KEY}=sg_1",
+                    f"{setup.VAULT_PATH_KEY}={vault}",
+                ],
+            ),
+            runner=Runner(),
+            isatty=False,
+        )
+
+        assert rc == 0
+        assert setup.load_env_file(env) == {
+            setup.API_URL_KEY: "https://sg.example.org",
+            setup.AGENT_KEY_ID_KEY: "sg_1",
+            setup.VAULT_PATH_KEY: str(vault),
+        }
+
+    def test_a_missing_value_sends_the_agent_back_to_the_person(
+        self, workplace, tmp_path
+    ):
+        env = workplace / ".env"
+
+        rc = setup.run(
+            args_of(
+                env,
+                "--no-profile",
+                defaults=[
+                    f"{setup.API_URL_KEY}=https://sg.example.org",
+                    f"{setup.AGENT_KEY_ID_KEY}=sg_1",
+                ],
+            ),
+            runner=Runner(),
+            isatty=False,
+        )
+
+        assert rc == 0
+        assert not env.exists()
+
+
 class TestCli:
     def test_no_arguments_configure_the_skill_own_env_file(self, monkeypatch):
         """A member may have no workplace repository that keeps a `.env`: run

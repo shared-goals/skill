@@ -347,8 +347,9 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
         metavar="KEY=VALUE",
         help="accept this value for KEY instead of asking it; repeat "
         "the flag, or set SETUP_SHARED_GOALS_DEFAULTS to a "
-        "comma-separated list. For scripted probes only: an "
-        "interactive user is always asked.",
+        "comma-separated list. With every value given, the .env is "
+        "written without a terminal: that is how an agent installs "
+        "the skill for a person.",
     )
     return parser.parse_args(argv)
 
@@ -388,6 +389,18 @@ def run(
             return status
         return _offer_alias(args, ask=ask, say=say)
 
+    # Values the person gave and an agent passes need no terminal and no
+    # question: the request is complete, so it is written.
+    defaults = _default_answers(args)
+    for key, value in defaults.items():
+        if key in gaps and value:
+            values[key] = value
+    gaps = missing_keys(values)
+    if not gaps:
+        return _write_and_finish(
+            args, values, env_path, ask=ask, runner=runner, say=say, tty=False
+        )
+
     tty = sys.stdin.isatty() if isatty is None else isatty
     if not tty:
         say(
@@ -401,21 +414,36 @@ def run(
         say("  skip  Shared Goals integration not configured")
         return EXIT_OK
 
-    defaults = _default_answers(args)
-    for key, value in defaults.items():
-        if key in gaps and value:
-            values[key] = value
     try:
         answers = collect_answers(values, ask=ask)
     except Declined:
         say("  skip  Shared Goals integration not configured")
         return EXIT_OK
+    return _write_and_finish(
+        args, answers, env_path, ask=ask, runner=runner, say=say, tty=tty
+    )
 
+
+def _write_and_finish(
+    args: argparse.Namespace,
+    answers: dict[str, str],
+    env_path: Path,
+    *,
+    ask: Ask | None,
+    runner: Callable[..., object] | None,
+    say: Callable[[str], None],
+    tty: bool,
+) -> int:
+    """Write the `.env`, then what a terminal can still gain: the vault
+    profile and the `sg` command. Without a terminal the next step is named."""
     written = write_answers(env_path, answers)
     say(f"  ok    wrote {len(written)} key(s) to {env_path}")
     status = _install_profile(args, answers, env_path, runner=runner, say=say)
     if status != EXIT_OK:
         return status
+    if not tty:
+        say("  next  run `sg list` to see the goals of the instance")
+        return EXIT_OK
     return _offer_alias(args, ask=ask, say=say)
 
 

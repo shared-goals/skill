@@ -45,8 +45,9 @@ Your agent installs the skill for you (see "For agents" below). Then:
    ones you already joined.
 
 2. **Join a goal.** `sg join <goal_id>` creates your Contract for the goal. If
-   partners serve the goal, each one is shown with a short description and you
-   are asked whether to subscribe. A partner's agent reads your Commits and
+   partners serve the goal, they are listed as a numbered list with their
+   description, and you give the numbers of the ones to subscribe to. A
+   blank answer subscribes to nothing. A partner's agent reads your Commits and
    sends you Instructions for the next step.
 
 3. **Plan and record in `Compass.md`.** Open the note in Obsidian. Write your
@@ -106,7 +107,7 @@ defaults; Enter keeps them.
 **Rules of the routine.** `Compass.md` is the note in the folder named by
 `OBSIDIAN_VAULT_PATH`, or `~/Compass.md`.
 
-- A ticked line under a goal starts the Commit flow. One table shows what is
+- A ticked line under a goal starts the Commit flow. A block lists what is
   ticked and the next steps; the routine asks for the minutes and a happy
   moment, and then whether to create the Commit. Nothing is sent without the
   person's yes. A no stops the whole routine and leaves Compass.md as it is:

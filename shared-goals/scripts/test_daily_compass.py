@@ -803,23 +803,25 @@ class DailyCompassPureTests(unittest.TestCase):
         )
 
     def test_show_commit_prints_what_is_ticked_and_the_next_steps(self) -> None:
-        # RichUI is the live implementation of the table that opens the
-        # Commit flow.
+        # The block that opens the Commit flow is a list in an indented block.
+        import contextlib
         import io
 
-        from rich.console import Console
-
         out = io.StringIO()
-        ui = compass_update_module.RichUI(
-            Console(file=out, force_terminal=False, width=80)
-        )
-        ui.show_commit("Health", "#sg-health", ["Workout"], ["Stretch", "Sleep"])
+        with contextlib.redirect_stdout(out):
+            compass_update_module.RichUI(None).show_commit(
+                "Health", "#sg-health", ["Workout"], ["Stretch", "Sleep"]
+            )
         text = out.getvalue()
-        self.assertIn("Commit for 'Health'", text)
-        self.assertIn("#sg-health", text)
-        self.assertIn("Workout", text)
-        self.assertIn("Stretch", text)
-        self.assertIn("Sleep", text)
+        self.assertEqual(
+            text,
+            "Commit for 'Health' #sg-health\n"
+            "  Done:\n"
+            "    • Workout\n"
+            "  Next steps:\n"
+            "    • Stretch\n"
+            "    • Sleep\n",
+        )
 
     def test_render_next_steps_from_compass_snapshot_neutralizes_unclosed_code_fence(
         self,

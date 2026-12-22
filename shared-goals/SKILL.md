@@ -21,11 +21,15 @@ The architecture of the skill set and the Daily Compass background are in
   personal names, area names, machine paths or keys into a tracked file; personal
   files (area yaml, a partner's prompt, deploy notes) live in `references/`,
   which is never committed.
-- The skill carries connector logic only. `sg` is the skill's command; the
-  an agent runs the setup directly, or a workplace repository runs it through
+- The skill carries connector logic only. `sg` is the skill's command; an
+  agent runs the setup directly, or a workplace repository runs it through
   `make install`.
 - The README of this repository is the one home of what `sg` does and of the
-  Compass.md sections; a workplace README only links to it.
+  Compass.md sections; a workplace README only links to it. It is the entry
+  point for newcomers: what Shared Goals is in a few lines, the person's steps
+  with their `sg` commands, and the agent's setup, commands and rules. The
+  architecture and the Daily Compass setup stay in this file and
+  `docs/`, never in the README.
 - Scripts read three sections of this file by heading: keep `## Dimensions order`,
   `## Area signal` and `## Compass signal` where they are.
 
@@ -96,7 +100,7 @@ All scripts run from `scripts/` with `uv run --project . python <script>`.
 |---|---|
 | `daily-compass.py` | The morning digest of the areas and the goals; `--send` delivers it. |
 | `daily-shared-goals-status.py` | Prints the goals as the platform reports them now; sends nothing. |
-| `compass-update.py` | The `sg` command: `sg` (the same as `sg compass`) offers Commits and draft decisions on the person's Compass.md, then writes it; `sg join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract before the run. |
+| `compass-update.py` | The `sg` command: `sg` (the same as `sg compass`) offers Commits and draft decisions on the person's Compass.md, then writes it; `sg list` shows the goals and marks the joined ones; `sg join <goal_id>` (`--dimension`/`--cadence`/`--time`) joins a goal with one Contract, offers each partner of the goal for a subscription, then runs the routine. |
 | `sg_mcp.py` | The platform as tools for a chat session. |
 | `partner_drafts.py` | The drafting job of a partner connector. |
 | `sg_register_text.py` | Registers, lists or removes a public text. |
@@ -121,7 +125,7 @@ section.
   carries it all the same, the writer shows it as a headline alone, and the
   first line typed under it is offered as a planning Commit.
 - A ticked line starts the Commit flow without a permission question: one
-  table shows the ticked lines and the next steps, then the routine asks
+  block lists the ticked lines and the next steps, then the routine asks
   for the minutes and a happy moment, and whether to create the Commit. It
   never asks whether to edit a value: the person who wants other values
   changes the note and runs `sg` again. A no stops the whole flow; the ticks
@@ -240,6 +244,9 @@ has to be installed beside the skill.
 
 - The setup appends its own `sg` line and changes no other line of the
   shell file; the person removes an obsolete line himself.
+- The partners of a goal are offered right after the Contract exists: name
+  and description are printed, then one yes/no question per partner; without
+  a terminal the list is printed and nothing is asked or sent.
 - A command name stays short and its most frequent subcommand is the bare
   command, but `help` lists that subcommand under its own name; a default
   that is only implied reads as a missing command.
@@ -274,12 +281,27 @@ has to be installed beside the skill.
   `OBSIDIAN_VAULT_PATH` wins over the env file (unset it with `env -u`), and
   `UV` breaks a subprocess that runs `make` (strip it).
 - A test module is imported by its file name (`compass-update`), while the
-  subcommand is `compass`: never replace one with the other in bulk.
+  subcommand is `compass`: never replace one with the other in bulk. A REPL
+  probe cannot import a hyphenated file at all (`python -c "import …"` fails
+  even with its folder on the path): load it with
+  `importlib.util.spec_from_file_location` and run the function directly.
 - A test double of the terminal UI answers by the text of the question, never
   by position: a double fed a list in question order gives the first question
   the answer meant for another whenever the flow's order changes. Replace an
   existing positional list with a `{question text: answer}` map when you
   touch such a test.
+- Replace a platform call where it is called: patch the name on the module
+  that imports it (`compass_update.fetch_goals`), not only on the module
+  that defines it — the caller keeps its own reference and reaches the
+  reaches the network. A double of `urllib.request.urlopen` reads the method with
+  `getattr(request, "method", "GET")`: a GET request carries no attribute. A
+  test that counts what was sent filters by method or URL — a new read call
+  (the partners of a goal after a join) adds a GET to the same record. A
+  yes/no double returns a bool: a string `"n"` is truthy and reads as a yes,
+  and the question goes through `Confirm` or `Prompt` — patch both.
+- A list shown to a person in a terminal is one line per item plus an indented
+  second line, not a Rich table: a table truncates the long column on a narrow
+  terminal, and under pytest the Rich console is not built.
 - A morning run may report `ok` after every area failed: read
   `logs/<stamp>.log`. What a cron job runs is stored in `~/.hermes/cron/jobs.json`.
 - Platform Commits store `created_at` as naive UTC.

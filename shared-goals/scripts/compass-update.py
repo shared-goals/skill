@@ -8,18 +8,23 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
+import shutil
 import sys
+import textwrap
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from daily_compass_shared import load_env_file
 from shared_goals_platform import (
     FlowStopped,
     create_contract,
     fetch_active_contracts,
+    fetch_goal_partners,
     fetch_platform_shared_goals,
     fetch_public_goals,
-    offer_partners,
+    subscribe_contract,
     sync_compass_tasks,
     update_compass_markdown,
 )
@@ -96,7 +101,15 @@ class RichUI:
             else:
                 print(f"Please choose one of: {hint}")
 
-    def yes_no(self, prompt: str, default: bool = True) -> bool:
+    def text_answer(self, prompt: str, default: str = "") -> str:
+        """One free answer; a blank answer means `default`."""
+        if Prompt is not None:
+            assert self.console is not None
+            return str(
+                Prompt.ask(prompt, default=default, console=self.console)
+            ).strip()
+        return input(f"{prompt}: ").strip() or default
+
         if Confirm is not None:
             assert self.console is not None
             return Confirm.ask(prompt, default=default, console=self.console)
@@ -107,14 +120,18 @@ class RichUI:
         return raw in {"y", "yes"}
 
     def show_goals(self, goals: list[dict], joined: set[str]) -> None:
-        """The goals of the instance, one line per goal with its description
-        under it; the goals the person already joined are marked."""
-        say = self.console.print if self.console else print
+        """The goals of the instance as a bullet list: the id and the title,
+        the description in an indented block under it; the goals the person
+        already joined are marked."""
+        if not goals:
+            print("No goals on the platform yet.")
+            return
         for goal in goals:
             goal_id = str(goal.get("goal_id", ""))
             mark = " (joined)" if goal_id in joined else ""
-            say(f"[cyan]{goal_id}[/cyan] {goal.get('title', '')}{mark}")
-            say(f"    {goal.get('description', '')}")
+            print(bullet(f"{goal_id} — {goal.get('title', '')}{mark}"))
+            print(indented(goal.get("description", ""), "    "))
+            print()
 
     def optional_minutes(
         self, goal_title: str, *, default: int | None = None
@@ -177,25 +194,11 @@ class RichUI:
     ) -> None:
         """The Commit the flow asks about: what is ticked under the goal, and
         the next steps that stay open."""
-        done_text = "\n".join(done) or "(empty)"
-        next_text = "\n".join(next_steps) or "(none)"
-        if self.console and Table is not None:
-            table = Table(title=f"Commit for '{goal_title}' {goal_tag}")
-            table.add_column("Field", style="cyan", no_wrap=True)
-            table.add_column("Value", style="white")
-            table.add_row("Done", done_text)
-            table.add_row("Next steps", next_text)
-            self.console.print(table)
-        else:
-            print("-" * 60)
-            print(f"The Commit for {goal_title} {goal_tag}:")
-            print("-" * 60)
-            print("done:")
-            print(done_text)
-            print()
-            print("next steps:")
-            print(next_text)
-            print("-" * 60)
+        print(f"Commit for '{goal_title}' {goal_tag}")
+        print("  Done:")
+        print(bullet_list(done, "    ") or "    (empty)")
+        print("  Next steps:")
+        print(bullet_list(next_steps, "    ") or "    (none)")
 
     def note(self, message: str) -> None:
         if self.console:
@@ -371,15 +374,85 @@ def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
         print(f"Join failed: {exc}", file=sys.stderr)
         return False
     contract_id = str((response or {}).get("contract_id", ""))
-    subscribed = offer_partners(ui, contract_id, goal_id)
+    print(f"Joined #{goal_id} ({dimension}, {cadence}).")
     print(
-        f"Joined #{goal_id} ({dimension}, {cadence}). The goal is in Compass.md: "
-        "write its first steps under it, then run `sg` again to offer them "
-        "as a planning Commit."
+        "The goal is in Compass.md: write its first steps under it, then run "
+        "`sg` again to offer them as a planning Commit."
     )
+    subscribed = offer_partners(ui, contract_id, goal_id)
     if subscribed:
         print(f"Subscribed to: {', '.join(subscribed)}.")
     return True
+
+
+OUTPUT_WIDTH = 78
+
+
+def _width() -> int:
+    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else 0
+    return max(40, min(width or OUTPUT_WIDTH, OUTPUT_WIDTH))
+
+
+def indented(text: str, indent: str = "    ") -> str:
+    """`text` in a block: every line starts with `indent`, long lines wrap."""
+    lines = [line for line in str(text).splitlines() if line.strip()]
+    if not lines:
+        return indent + "(no description)"
+    return "\n".join(
+        textwrap.fill(
+            line, width=_width(), initial_indent=indent, subsequent_indent=indent
+        )
+        for line in lines
+    )
+
+
+def bullet(text: str, indent: str = "  ") -> str:
+    """One bullet; a long bullet wraps under its first word."""
+    return textwrap.fill(
+        f"• {text}",
+        width=_width(),
+        initial_indent=indent,
+        subsequent_indent=indent + "  ",
+    )
+
+
+def bullet_list(items: list[str], indent: str = "  ") -> str:
+    return "\n".join(bullet(item, indent) for item in items)
+
+
+def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
+    """List the partners of the goal as a numbered list with the description
+    under each, then ask for the numbers to subscribe to. A blank answer, the
+    default, skips. Nothing is asked or sent without a terminal.
+    Returns the names of the partners the person subscribed to."""
+    partners = fetch_goal_partners(goal_id)
+    if not partners:
+        return []
+    print()
+    print("Partners of the goal: expert services for its members")
+    for number, partner in enumerate(partners, 1):
+        name = str(partner.get("name") or partner.get("partner_id", ""))
+        print(f"  {number}. {name}")
+        print(indented(partner.get("description", ""), "     "))
+    if not sys.stdin.isatty():
+        print("\nRun `sg join` in a terminal to subscribe to a partner.")
+        return []
+    answer = ui.text_answer("\nSubscribe to (a number or numbers, blank to skip)")
+    chosen = {int(word) for word in re.findall(r"\d+", answer)}
+    numbers = set(range(1, len(partners) + 1))
+    for number in sorted(chosen - numbers):
+        print(f"No partner with the number {number}.")
+    subscribed = []
+    for number in sorted(chosen & numbers):
+        partner = partners[number - 1]
+        name = str(partner.get("name") or partner.get("partner_id", ""))
+        try:
+            subscribe_contract(contract_id, str(partner.get("partner_id", "")))
+        except RuntimeError as exc:
+            print(f"Subscription to '{name}' failed: {exc}", file=sys.stderr)
+            continue
+        subscribed.append(name)
+    return subscribed
 
 
 def main() -> int:

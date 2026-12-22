@@ -1171,13 +1171,12 @@ def test_a_join_shows_the_partners_of_the_goal_and_subscribes_on_yes(
 ):
     """After the Contract exists, each partner of the goal is shown with its
     description, and a yes subscribes the new Contract to it."""
-    calls = _join_with_partners(platform, monkeypatch, [AGENT_FORGE], answer="y")
+    calls = _join_with_partners(platform, monkeypatch, [AGENT_FORGE], answer="1")
 
     assert compass_update.main() == 0
-    assert (
-        "Agent Forge: Turns a member's Commits into Instructions."
-        in capsys.readouterr().out
-    )
+    out = capsys.readouterr().out
+    assert "  1. Agent Forge\n     Turns a member's Commits into Instructions.\n" in out
+    assert "Subscribed to: Agent Forge." in out
     subscription = [call for call in calls if "subscription" in call[2]]
     assert [(call[0], call[1]) for call in subscription] == [
         ("POST", {"partner_id": "agent-forge", "user_approved": True})
@@ -1185,8 +1184,9 @@ def test_a_join_shows_the_partners_of_the_goal_and_subscribes_on_yes(
     assert subscription[0][2].endswith("/api/v1/contracts/c-1/subscription")
 
 
-def test_a_declined_partner_is_not_subscribed(platform, monkeypatch):
-    _join_with_partners(platform, monkeypatch, [AGENT_FORGE], answer="n")
+def test_a_blank_answer_subscribes_to_nothing(platform, monkeypatch):
+    """The blank answer is the default: no subscription."""
+    _join_with_partners(platform, monkeypatch, [AGENT_FORGE], answer="")
 
     assert compass_update.main() == 0
     assert not any("subscription" in call[2] for call in platform)
@@ -1236,9 +1236,8 @@ def test_list_shows_the_goals_and_marks_the_joined_ones(
     assert compass_update.main() == 0
 
     out = capsys.readouterr().out
-    assert "sg-adoption Adopt Shared Goals" in out
-    assert "    Bring it to your team." in out
-    assert "sg-writing Writing Personal WTD text (joined)" in out
+    assert "  • sg-adoption — Adopt Shared Goals\n    Bring it to your team." in out
+    assert "  • sg-writing — Writing Personal WTD text (joined)" in out
     assert out.count("(joined)") == 1
     assert not path.exists()
 
@@ -1603,3 +1602,13 @@ def test_help_lists_the_commands_and_calls_nothing(monkeypatch, capsys):
     out = capsys.readouterr().out
     for command in ("sg compass", "sg join <goal_id>", "sg help"):
         assert command in out
+
+
+def test_a_number_without_a_partner_subscribes_to_nothing(
+    platform, monkeypatch, capsys
+):
+    _join_with_partners(platform, monkeypatch, [AGENT_FORGE], answer="9")
+
+    assert compass_update.main() == 0
+    assert not any("subscription" in call[2] for call in platform)
+    assert "No partner with the number 9." in capsys.readouterr().out

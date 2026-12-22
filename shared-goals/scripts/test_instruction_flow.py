@@ -1209,18 +1209,32 @@ def test_list_shows_the_goals_and_marks_the_joined_ones(
                 "goal_id": "sg-writing",
                 "title": "Writing Personal WTD text",
                 "description": "Write a text.",
+                "visibility": "public",
             },
             {
                 "goal_id": "sg-adoption",
                 "title": "Adopt Shared Goals",
                 "description": "Bring it to your team.",
+                "visibility": "public",
+            },
+            {
+                "goal_id": "sg-finance",
+                "title": "Finance skills",
+                "description": "Keep the family books.",
+                "visibility": "personal",
+            },
+            {
+                "goal_id": "sg-homelab",
+                "title": "Homelab",
+                "description": "Run the services at home.",
+                "visibility": "personal",
             },
         ],
     )
     monkeypatch.setattr(
         compass_update,
         "fetch_active_contracts",
-        lambda: {"sg-writing": MEMBER_CONTRACT},
+        lambda: {"sg-writing": MEMBER_CONTRACT, "sg-finance": MEMBER_CONTRACT},
     )
     monkeypatch.setattr(compass_update, "sync_compass_tasks", lambda *a: 0)
     path = tmp_path / "Compass.md"
@@ -1233,7 +1247,9 @@ def test_list_shows_the_goals_and_marks_the_joined_ones(
     out = capsys.readouterr().out
     assert "  • sg-adoption — Adopt Shared Goals\n    Bring it to your team." in out
     assert "  • sg-writing — Writing Personal WTD text (joined)" in out
-    assert out.count("(joined)") == 1
+    assert "  • sg-finance — Finance skills (joined, private)" in out
+    assert "  • sg-homelab — Homelab (private)" in out
+    assert out.count("(joined, private)") == 1
     assert not path.exists()
 
 

@@ -373,6 +373,9 @@ def render_shared_goals_section(
                 continue
             goal_tag = str(goal.get("goal_tag", "")).strip()
             goal_title = str(goal.get("goal_title", "")).strip()
+            if goal.get("visibility") == "personal":
+                # A private goal is the member's own: the note says so.
+                goal_title = f"{goal_title} (private)".strip()
             headline_parts = [
                 goal_title,
                 goal_tag,

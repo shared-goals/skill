@@ -96,7 +96,13 @@ class TerminalUI:
             return
         for goal in goals:
             goal_id = str(goal.get("goal_id", ""))
-            mark = " (joined)" if goal_id in joined else ""
+            marks = []
+            if goal_id in joined:
+                marks.append("joined")
+            if goal.get("visibility") == "personal":
+                # A private goal is the member's own: nobody else sees it.
+                marks.append("private")
+            mark = f" ({', '.join(marks)})" if marks else ""
             print(bullet(f"{goal_id} — {goal.get('title', '')}{mark}"))
             print(indented_block(goal.get("description", ""), "    "))
             print()

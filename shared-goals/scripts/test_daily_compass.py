@@ -745,6 +745,12 @@ class DailyCompassPureTests(unittest.TestCase):
                                     "next_step_text": "Configure stable homelab infrastructure",
                                 },
                                 {
+                                    "goal_tag": "#sg-finance",
+                                    "goal_title": "Finance skills",
+                                    "visibility": "personal",
+                                    "next_step_text": "Keep the family books",
+                                },
+                                {
                                     "goal_tag": "#sg-music",
                                     "goal_title": "Music",
                                     "next_step_text": "Develop Music autodiscovery and organization with SoulBeets",
@@ -765,15 +771,18 @@ class DailyCompassPureTests(unittest.TestCase):
         self.assertIn("- **Homelab #sg-homelab hunger:2d**", text)
         self.assertIn("- [ ] Configure stable homelab infrastructure #sg-homelab", text)
         self.assertIn("- **Music #sg-music hunger:2d**", text)
+        self.assertIn("- **Finance skills (private) #sg-finance hunger:2d**", text)
         self.assertIn(
             "- [ ] Develop Music autodiscovery and organization with SoulBeets #sg-music",
             text,
         )
         self.assertIn(
-            "  - [ ] Configure stable homelab infrastructure #sg-homelab\n- **Music #sg-music hunger:2d**",
+            "  - [ ] Configure stable homelab infrastructure #sg-homelab\n"
+            "- **Finance skills (private) #sg-finance hunger:2d**",
             text,
         )
         self.assertNotIn("\n\n- **Music #sg-music hunger:2d**", text)
+        self.assertNotIn("\n\n- **Finance skills", text)
         self.assertIn("No goals in this dimension.", text)
         self.assertIn("\n\n- **Homelab", text)
 

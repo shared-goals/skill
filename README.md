@@ -62,7 +62,7 @@ records the Commit. In a terminal on your own computer the same work is done
 with two commands:
 
 ```bash
-sg list             # the goals of the instance, the joined ones marked
+sg list             # the goals of the instance; joined and private ones marked
 sg join <goal_id>   # join a goal, choose the partners to subscribe to
 ```
 
@@ -171,7 +171,7 @@ workplace `.env`.
 ```bash
 sg compass          # the questions about Commits and drafts, then Compass.md is written
                     # (`sg` alone runs this command)
-sg list             # the goals of the instance, the joined ones marked
+sg list             # the goals of the instance; joined and private ones marked
 sg join <goal_id>   # join a goal with one Contract, offer the partners of the goal, then run the routine
 sg help             # list the commands
 ```

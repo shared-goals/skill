@@ -20,7 +20,7 @@ import pytest
 
 import shared_goals_platform as sgp
 
-# Loaded for its module-level Rich gates (`Prompt`), which the --join tests steer.
+# Loaded for its `TerminalUI` prompts, which the --join tests steer through `input`.
 compass_update = importlib.import_module("compass-update")
 
 MEMBER_CONTRACT = {"contract_id": "c-member", "goal_id": "sg-writing"}
@@ -167,6 +167,9 @@ class FakeUI:
         return None
 
     def show_commit(self, goal_title, goal_tag, done, next_steps):
+        pass
+
+    def block(self, title, lines):
         pass
 
     def note(self, message):
@@ -366,6 +369,9 @@ def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_pa
             super().__init__(answer=answer)
             self.events: list[tuple[str, str]] = []
 
+        def block(self, title, lines):
+            self.events.append(("block", (title, list(lines))))
+
         def note(self, message):
             self.events.append(("note", message))
 
@@ -392,15 +398,17 @@ def test_draft_questions_come_last_and_show_the_full_line_first(platform, tmp_pa
     assert len(draft_asks) == 2
     assert all(goal_ask_at < i for i in draft_asks)
     assert draft_asks[-1] == max(i for i, kind in enumerate(kinds) if kind == "ask")
-    # Each draft is shown right before its own question, in the shape of the
-    # Compass.md item (member, goal, title, text) and without markdown marks.
-    expected_note = (
-        "member-one — Writing #sg-writing\n"
-        "  Start with one short chapter\n"
-        "    Write the chapter you know best, in one sitting."
+    # Each draft is shown right before its own question in a block: who asks
+    # and for which goal, then the draft's title and text, without markdown.
+    expected_block = (
+        "Draft Instruction from member-one — Writing #sg-writing",
+        [
+            "Start with one short chapter",
+            "Write the chapter you know best, in one sitting.",
+        ],
     )
     for i in draft_asks:
-        assert ui.events[i - 1] == ("note", expected_note)
+        assert ui.events[i - 1] == ("block", expected_block)
 
 
 def test_a_ticked_goal_shows_the_commit_first_and_asks_once(platform, tmp_path):
@@ -1122,20 +1130,7 @@ def _join_with_partners(platform, monkeypatch, partners, answer):
 
     monkeypatch.setattr(sgp, "urlopen", dispatch)
 
-    class AnswerPrompt:
-        @classmethod
-        def ask(cls, prompt, default=None, console=None, **kwargs):
-            return str(answer)
-
-    monkeypatch.setattr(compass_update, "Prompt", AnswerPrompt)
-
-    class AnswerConfirm(AnswerPrompt):
-        @classmethod
-        def ask(cls, prompt, default=None, console=None, **kwargs):
-            return str(answer) == "y"
-
-    # The same canned answer on both prompting paths.
-    monkeypatch.setattr(compass_update, "Confirm", AnswerConfirm, raising=False)
+    monkeypatch.setattr("builtins.input", lambda prompt="": str(answer))
     monkeypatch.setattr(compass_update, "fetch_active_contracts", dict)
     monkeypatch.setattr(
         compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
@@ -1252,13 +1247,11 @@ def test_main_join_takes_the_members_usual_values_as_defaults(tmp_path, monkeypa
     path.write_text("# Compass\n\n## Day Notes\n\n", encoding="utf-8")
     asks: list = []
 
-    class BlankPrompt:
-        @classmethod
-        def ask(cls, prompt, default=None, console=None, **kwargs):
-            asks.append((prompt, default))
-            return ""
+    def blank(prompt=""):
+        asks.append(prompt)
+        return ""
 
-    monkeypatch.setattr(compass_update, "Prompt", BlankPrompt)
+    monkeypatch.setattr("builtins.input", blank)
     monkeypatch.setattr(
         sgp, "urlopen", lambda request, timeout=0: _FakeResponse(200, {"ok": True})
     )
@@ -1287,7 +1280,15 @@ def test_main_join_takes_the_members_usual_values_as_defaults(tmp_path, monkeypa
 
     assert compass_update.main() == 0
 
-    assert [default for _, default in asks] == ["faith", "weekly"]
+    # The question itself names the default; a blank answer keeps it.
+    assert len(asks) == 2
+    assert asks[0].startswith(
+        "Contract dimension (faith | will | feeling | mind) (faith): "
+    )
+    assert (
+        asks[1]
+        == "Contract cadence (daily | weekly | monthly | occasionally) (weekly): "
+    )
 
 
 def test_main_join_sends_one_contract_and_continues_the_routine(tmp_path, monkeypatch):
@@ -1386,9 +1387,6 @@ def test_main_join_rejected_prints_error_and_exits_1(tmp_path, monkeypatch, caps
 
     path = tmp_path / "Compass.md"
     path.write_text("# Compass\n\n## Day Notes\n", encoding="utf-8")
-    # Plain branch (see the note in the join test above): the CLI must print the
-    # join failure even without Rich.
-    monkeypatch.setattr(compass_update, "Console", None)
 
     def fake_urlopen(request, timeout=0):
         raise HTTPError(
@@ -1427,8 +1425,6 @@ def test_main_join_rejected_prints_error_and_exits_1(tmp_path, monkeypatch, caps
 
 def test_main_join_without_terminal_requires_only_the_dimension(monkeypatch, capsys):
     import sys
-
-    monkeypatch.setattr(compass_update, "Console", None)
 
     class NotATty:
         @staticmethod
@@ -1512,13 +1508,11 @@ def test_main_join_asks_missing_values_before_sending(tmp_path, monkeypatch):
     events: list[str] = []
     answers = iter(["mind", "daily"])
 
-    class RecordingPrompt:
-        @classmethod
-        def ask(cls, prompt, default=None, console=None, **kwargs):
-            events.append(f"ask:{prompt}")
-            return next(answers)
+    def recording(prompt, default=None):
+        events.append(f"ask:{prompt}")
+        return next(answers)
 
-    monkeypatch.setattr(compass_update, "Prompt", RecordingPrompt)
+    monkeypatch.setattr("builtins.input", recording)
 
     def fake_urlopen(request, timeout=0):
         events.append(f"send:{getattr(request, 'method', 'GET')}:{request.full_url}")
@@ -1612,3 +1606,25 @@ def test_a_number_without_a_partner_subscribes_to_nothing(
     assert compass_update.main() == 0
     assert not any("subscription" in call[2] for call in platform)
     assert "No partner with the number 9." in capsys.readouterr().out
+
+
+def test_without_a_terminal_sg_asks_nothing_and_sends_nothing(
+    platform, tmp_path, monkeypatch, capsys
+):
+    """The sync core asks nothing without a terminal (a script, a cron job):
+    no Commit is sent, and Compass.md is written from the platform."""
+    import sys
+
+    path = tmp_path / "Compass.md"
+    _write_compass(path, "- [x] Wrote a draft.", "- [ ] Rewrite the opening.")
+    monkeypatch.setattr(sgp.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(
+        compass_update, "fetch_platform_shared_goals", lambda: _payload(_goal())
+    )
+    monkeypatch.setattr(sys, "argv", ["compass-update.py", "--compass-path", str(path)])
+
+    assert compass_update.main() == 0
+
+    assert not any(method == "POST" for method, _, _ in platform)
+    assert "Rewrite the opening." in path.read_text()
+    assert "Create this Commit?" not in capsys.readouterr().out

@@ -244,9 +244,11 @@ has to be installed beside the skill.
 
 - The setup appends its own `sg` line and changes no other line of the
   shell file; the person removes an obsolete line himself.
-- The partners of a goal are offered right after the Contract exists: name
-  and description are printed, then one yes/no question per partner; without
-  a terminal the list is printed and nothing is asked or sent.
+- The partners of a goal are offered right after the Contract exists: a
+  numbered list with the name and the description in an indented block under
+  each number, then one question for the numbers to subscribe to. A blank
+  answer is the default and subscribes to nothing; without a terminal the list
+  is printed and nothing is asked or sent.
 - A command name stays short and its most frequent subcommand is the bare
   command, but `help` lists that subcommand under its own name; a default
   that is only implied reads as a missing command.
@@ -293,15 +295,21 @@ has to be installed beside the skill.
 - Replace a platform call where it is called: patch the name on the module
   that imports it (`compass_update.fetch_goals`), not only on the module
   that defines it — the caller keeps its own reference and reaches the
-  reaches the network. A double of `urllib.request.urlopen` reads the method with
+  network. A double of `urllib.request.urlopen` reads the method with
   `getattr(request, "method", "GET")`: a GET request carries no attribute. A
   test that counts what was sent filters by method or URL — a new read call
   (the partners of a goal after a join) adds a GET to the same record. A
-  yes/no double returns a bool: a string `"n"` is truthy and reads as a yes,
-  and the question goes through `Confirm` or `Prompt` — patch both.
-- A list shown to a person in a terminal is one line per item plus an indented
-  second line, not a Rich table: a table truncates the long column on a narrow
-  terminal, and under pytest the Rich console is not built.
+  question reads its answer through `builtins.input`: patch that name
+  (`monkeypatch.setattr("builtins.input", ...)`), never a prompt class.
+- All output of `sg` follows one style: a titled block, bullets (`•`) for
+  lists, a numbered list when the person answers with the numbers of the items
+  to pick (blank = nothing), and long text in an indented block — built with
+  `bullet`, `bullets` and `indented_block` in `shared_goals_platform.py`,
+  printed with `print` so a terminal and a pipe show the same text. No Rich:
+  a table truncates the long column on a narrow terminal, and two prompting
+  paths (Rich and plain) let the tests pass on the path a person never runs.
+  The questions go through one `TerminalUI` and `input()`. Test such output
+  on the printed lines and on what was sent.
 - A morning run may report `ok` after every area failed: read
   `logs/<stamp>.log`. What a cron job runs is stored in `~/.hermes/cron/jobs.json`.
 - Platform Commits store `created_at` as naive UTC.

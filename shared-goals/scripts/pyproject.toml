@@ -12,5 +12,4 @@ dependencies = [
   "pyyaml",
   "jinja2",
   "pytest",
-  "rich",
 ]

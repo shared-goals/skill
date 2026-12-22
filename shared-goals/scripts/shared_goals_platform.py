@@ -6,12 +6,51 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sys
+import textwrap
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urljoin, urlsplit
 from urllib.request import Request, urlopen
+
+OUTPUT_WIDTH = 78
+
+
+def _width() -> int:
+    """The width to wrap text to: the terminal's, within 40 to 78 columns."""
+    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else 0
+    return max(40, min(width or OUTPUT_WIDTH, OUTPUT_WIDTH))
+
+
+def indented_block(text: str, indent: str = "    ") -> str:
+    """`text` in a block: every line starts with `indent`, long lines wrap."""
+    lines = [line for line in str(text).splitlines() if line.strip()]
+    if not lines:
+        return indent + "(no description)"
+    return "\n".join(
+        textwrap.fill(
+            line, width=_width(), initial_indent=indent, subsequent_indent=indent
+        )
+        for line in lines
+    )
+
+
+def bullet(text: str, indent: str = "  ") -> str:
+    """One bullet; a long bullet wraps under its first word."""
+    return textwrap.fill(
+        f"• {text}",
+        width=_width(),
+        initial_indent=indent,
+        subsequent_indent=indent + "  ",
+    )
+
+
+def bullets(items: list[str], indent: str = "  ") -> str:
+    """A bullet list as one text; empty for no items."""
+    return "\n".join(bullet(item, indent) for item in items)
+
 
 from daily_compass_shared import (
     hunger_days,
@@ -810,9 +849,7 @@ def _sync_planning_only_goal(
     title = str(goal["goal_title"])
     # Show what is being offered before asking: a question about invisible
     # lines cannot be answered responsibly.
-    ui.note(f"New candidate line(s) for '{title}':")
-    for line in user_lines:
-        ui.note(f"  - {line}")
+    ui.block(f"New candidate line(s) for '{title}'", user_lines)
     prompt = f"Add {len(user_lines)} line(s) to '{title}' next steps?"
     if not ui.yes_no(prompt, default=True):
         # Lines are already in move_list (pre-seeded): declined means they move
@@ -1048,7 +1085,7 @@ def _offer_drafts(ui: Any, payload: dict[str, Any]) -> None:
     Each full draft line is shown before its question — content first.
     """
     for draft in owner_drafts(payload):
-        ui.note("\n".join(requested_instruction_lines(draft)))
+        ui.block(draft_heading(draft), requested_instruction_lines(draft))
         title = _one_line(draft.get("title"))
         if ui.yes_no(f"Publish draft Instruction '{title}' to the member?"):
             publish_instruction(str(draft.get("instruction_id", "")).strip())
@@ -1155,12 +1192,17 @@ def request_member_heading(draft: dict[str, Any]) -> str:
     return f"## {_request_parts(draft)[0]}"
 
 
+def draft_heading(draft: dict[str, Any]) -> str:
+    """The title of the block that shows a draft: who asks, and for which goal."""
+    who, goal, _, _ = _request_parts(draft)
+    return f"Draft Instruction from {who} — {goal}"
+
+
 def requested_instruction_lines(draft: dict[str, Any]) -> list[str]:
-    """The request as three plain lines, for the terminal: who asks and for
-    which goal, the draft's title, its text — the Compass.md item without
-    markdown marks."""
-    who, goal, title, body = _request_parts(draft)
-    return [f"{who} — {goal}", f"  {title}", f"    {body}"]
+    """The draft for the terminal: its title, then its text — the Compass.md
+    item without markdown marks."""
+    _, _, title, body = _request_parts(draft)
+    return [title, body]
 
 
 def requested_instruction_block(draft: dict[str, Any]) -> str:

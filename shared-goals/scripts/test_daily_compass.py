@@ -809,7 +809,7 @@ class DailyCompassPureTests(unittest.TestCase):
 
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            compass_update_module.RichUI(None).show_commit(
+            compass_update_module.TerminalUI().show_commit(
                 "Health", "#sg-health", ["Workout"], ["Stretch", "Sleep"]
             )
         text = out.getvalue()

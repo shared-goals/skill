@@ -12,7 +12,6 @@ import sys
 import tempfile
 import types
 from pathlib import Path
-from typing import ClassVar
 from unittest import mock
 
 SCRIPTS_DIR = Path(__file__).resolve().parent
@@ -564,30 +563,18 @@ def test_move_lines_with_empty_lines_leaves_text_unchanged() -> None:
 # ---------------------------------------------------------------------------
 
 
-class FakeConsole:
-    def __init__(self) -> None:
-        self.lines: list[str] = []
-
-    def print(self, *args, **kwargs) -> None:
-        self.lines.append(" ".join(str(a) for a in args))
-
-
 _NO_ANSWER = object()
 
 
 class FakeUI:
     """Scriptable `ui` for sg.sync_compass_tasks: canned answers + call logs.
 
-    Consumes the test's own `answers` list in place — the old prompt fakes popped
-    from it, and `assert answers == []` is the guard that no extra prompt was
-    asked. The two "no edit" answers are only consumed on the plain branch:
-    Rich's `Confirm.edit` takes the default without a keystroke when stdin is not
-    a tty, so the list is sized by `compass_update.Confirm is None`.
+    Consumes the test's own `answers` list in place, and `assert answers == []`
+    is the guard that no extra prompt was asked.
     """
 
-    def __init__(self, *, answers=None, console=None) -> None:
+    def __init__(self, *, answers=None) -> None:
         self.answers = answers if answers is not None else []
-        self.console = console
         self.lines: list[str] = []
         self.yes_no_prompts: list[str] = []
         self.yes_no_defaults: list[bool] = []
@@ -597,12 +584,7 @@ class FakeUI:
         self.minutes_answer = _NO_ANSWER
         self.happy_calls: list[str] = []
         self.show_commit_calls: list[tuple[str, str, list[str], list[str]]] = []
-
-    @staticmethod
-    def _rich() -> bool:
-        """Whether the Rich prompting path is live (same module-level flag the
-        loaded scripts gate on, so the fake stays in step with them)."""
-        return compass_update.Confirm is not None
+        self.blocks: list[tuple[str, list[str]]] = []
 
     def _next(self, prompt: str) -> str:
         print(prompt, end=" ", flush=True)
@@ -611,12 +593,6 @@ class FakeUI:
     def yes_no(self, prompt: str, default: bool = True) -> bool:
         self.yes_no_prompts.append(prompt)
         self.yes_no_defaults.append(default)
-        if self._rich() and not self.answers:
-            # Rich's Confirm.ask reads stdin; under pytest's capture that is an
-            # OSError instead of the EOF->default fallback seen on a real pipe.
-            # With no canned answer left the fake mirrors the intent of an
-            # interactive-default: take the prompt's default.
-            return default
         raw = self._next(prompt)
         if not raw:
             return default
@@ -640,10 +616,13 @@ class FakeUI:
     ) -> None:
         self.show_commit_calls.append((goal_title, goal_tag, done, next_steps))
 
+    def block(self, title: str, lines: list[str]) -> None:
+        self.blocks.append((title, list(lines)))
+        for line in (title, *lines):
+            self.note(line)
+
     def note(self, message: str) -> None:
         self.lines.append(message)
-        if self.console:
-            self.console.print(message)
 
 
 def _payload_with_contract() -> dict:
@@ -673,9 +652,12 @@ def test_sync_shows_candidate_lines_before_the_add_question() -> None:
             super().__init__(answers=answers)
             self.events = []
 
+        def block(self, title, lines):
+            self.events.append(("block", (title, lines)))
+            super().block(title, lines)
+
         def note(self, message):
             self.events.append(("note", message))
-            super().note(message)
 
         def yes_no(self, prompt, default=True):
             self.events.append(("ask", prompt))
@@ -695,13 +677,13 @@ def test_sync_shows_candidate_lines_before_the_add_question() -> None:
         ):
             sg.sync_compass_tasks(path, _payload_with_contract(), ui)
 
-        shown = [e for e in ui.events if e[0] == "note"]
+        shown = [e[1] for e in ui.events if e[0] == "block"]
         asked = [i for i, e in enumerate(ui.events) if e[0] == "ask"]
         assert shown, "no candidate lines were shown"
-        assert "Add quick backup" in "\n".join(text for _, text in shown)
+        assert "Add quick backup" in "\n".join(shown[0][1])
         # The lines appear before the first Add-question.
-        first_note = ui.events.index(shown[0])
-        assert first_note < asked[0]
+        first_block = ui.events.index(("block", shown[0]))
+        assert first_block < asked[0]
 
 
 def test_sync_prompts_and_creates_planning_commit_for_user_added_lines() -> None:
@@ -747,7 +729,7 @@ def test_sync_declined_lines_move_to_quick_tasks() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
         contracts = _contracts("#sg-finance")
-        ui = FakeUI(answers=["n"], console=FakeConsole())
+        ui = FakeUI(answers=["n"])
 
         with (
             mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
@@ -773,7 +755,7 @@ def test_sync_non_tty_moves_lines_with_notice_and_no_prompts() -> None:
         path = Path(tmp) / "Compass.md"
         path.write_text(PLANNING_ONLY_GOAL_FILE, encoding="utf-8")
         contracts = _contracts("#sg-finance")
-        ui = FakeUI(answers=[], console=FakeConsole())
+        ui = FakeUI(answers=[])
         stdin_not_tty = types.SimpleNamespace(isatty=lambda: False)
 
         with (
@@ -811,7 +793,7 @@ def test_sync_completed_goal_flow_unchanged_and_does_not_offer_user_added_line()
             contract_ids.append(contract_id)
             return {"ok": True}
 
-        ui = FakeUI(answers=answers, console=FakeConsole())
+        ui = FakeUI(answers=answers)
 
         with (
             mock.patch.object(sg, "fetch_active_contracts", return_value=contracts),
@@ -1162,7 +1144,7 @@ def test_completed_commit_sends_report_kind_and_minutes_prompt_default_none() ->
         path.write_text(SHARED_GOALS_COMPLETED_CLEAN, encoding="utf-8")
         contracts = _contracts("#sg-homelab", "#sg-finance")
         answers = ["y"]
-        ui = FakeUI(answers=answers, console=FakeConsole())
+        ui = FakeUI(answers=answers)
         ui.minutes_answer = _NO_ANSWER
 
         with (
@@ -1181,99 +1163,32 @@ def test_completed_commit_sends_report_kind_and_minutes_prompt_default_none() ->
         assert ui.minutes_calls == [("Homelab", None)]
 
 
-def test_rich_ui_optional_minutes_blank_resolves_to_default() -> None:
-    """Real RichUI adapter: blank input must yield the caller's default.
-
-    Covers both branches of the adapter:
-    - the Rich branch, exercised with stand-ins for `Prompt`/`IntPrompt` (rich is
-      not installed in the uv env, so a real Rich object is unavailable);
-    - the plain `input()` fallback branch, exercised for real — that is the
-      branch actually shipped on a host without rich.
-    """
+def test_terminal_ui_optional_minutes_blank_resolves_to_default() -> None:
+    """The real TerminalUI: a blank answer gives the caller's default, a
+    real number wins, a negative one is refused."""
     import contextlib
     import io
 
-    console = FakeConsole()
-
-    class PromptStub:
-        """`Prompt.ask` stand-in: returns `answer`, records prompt + default."""
-
-        answer: ClassVar[str] = ""
-        calls: ClassVar[list[dict]] = []
-
-        @classmethod
-        def ask(cls, prompt, default=None, console=None, **kwargs):
-            cls.calls.append({"prompt": prompt, "default": default})
-            return cls.answer
-
-    class IntPromptStub:
-        """`IntPrompt` stand-in — only its truthiness gates the Rich branch."""
-
-        @staticmethod
-        def ask(prompt, default=None, console=None, **kwargs):
-            raise AssertionError("the adapter prompts through Prompt, not IntPrompt")
-
-    # The gate (`IntPrompt is not None`) and the call (`Prompt.ask`) are two
-    # different symbols, so both must be swapped for the Rich branch to run.
-    int_gate = mock.patch.object(compass_update, "IntPrompt", IntPromptStub)
-    text_gate = mock.patch.object(compass_update, "Prompt", PromptStub)
-    int_gate.__enter__()
-    text_gate.__enter__()
+    ui = compass_update.TerminalUI()
+    isatty = mock.patch.object(compass_update.sys.stdin, "isatty", lambda: True)
+    isatty.__enter__()
     try:
-        ui = compass_update.RichUI(console)
-        ask_log = PromptStub.calls
-
-        PromptStub.answer = "  "
-        with contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(builtins, "input", lambda prompt="": ""),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             assert ui.optional_minutes("Finance", default=1) == 1
-        assert "(blank = 1)" in ask_log[-1]["prompt"]
-
-        # blank answer + no default -> skip (today's report semantics unchanged)
-        PromptStub.answer = ""
-        with contextlib.redirect_stdout(io.StringIO()):
             assert ui.optional_minutes("Finance") is None
-        assert "(blank to skip)" in ask_log[-1]["prompt"]
-
-        # non-numeric answer keeps today's "give up" behaviour: default wins
-        PromptStub.answer = "ten"
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert ui.optional_minutes("Finance", default=1) == 1
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert ui.optional_minutes("Finance") is None
-
-        # a real number beats the default
-        PromptStub.answer = "7"
-        with contextlib.redirect_stdout(io.StringIO()):
+        with (
+            mock.patch.object(builtins, "input", lambda prompt="": "7"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
             assert ui.optional_minutes("Finance", default=1) == 7
-        assert "(blank = 1)" in ask_log[-1]["prompt"]
-
-        # a negative answer is clamped, as before
-        PromptStub.answer = "-5"
-        with contextlib.redirect_stdout(io.StringIO()):
-            assert ui.optional_minutes("Finance", default=1) == 0
+        with (
+            mock.patch.object(builtins, "input", side_effect=["-5", ""]),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            # A negative answer is refused and the question is asked again.
+            assert ui.optional_minutes("Finance", default=1) == 1
     finally:
-        # Explicit unwinding: mock.patch.stopall() would tear down patches that
-        # belong to the enclosing scope as well.
-        text_gate.__exit__(None, None, None)
-        int_gate.__exit__(None, None, None)
-
-    # --- plain input() fallback branch, exercised for real when it is live ---
-    if compass_update.Prompt is not None:
-        # With rich installed the adapter never reaches input(); the Rich branch
-        # above is the live one, so skip rather than fake an unreachable path.
-        return
-    with (
-        mock.patch.object(builtins, "input", lambda prompt="": ""),
-        contextlib.redirect_stdout(io.StringIO()),
-    ):
-        assert (
-            compass_update.RichUI(console).optional_minutes("Finance", default=1) == 1
-        )
-        assert compass_update.RichUI(console).optional_minutes("Finance") is None
-    with (
-        mock.patch.object(builtins, "input", lambda prompt="": "7"),
-        contextlib.redirect_stdout(io.StringIO()),
-    ):
-        assert (
-            compass_update.RichUI(console).optional_minutes("Finance", default=1) == 7
-        )
+        isatty.__exit__(None, None, None)

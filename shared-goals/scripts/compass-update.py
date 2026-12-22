@@ -1,4 +1,4 @@
-"""Interactive Compass updater with Rich UI.
+"""Interactive Compass updater with a plain-text terminal UI.
 
 This script updates Compass.md with platform Shared Goals data and can optionally
 create commit records for completed checklist items.
@@ -9,9 +9,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import shutil
 import sys
-import textwrap
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -19,28 +17,18 @@ from typing import Any
 from daily_compass_shared import load_env_file
 from shared_goals_platform import (
     FlowStopped,
+    bullet,
+    bullets,
     create_contract,
     fetch_active_contracts,
     fetch_goal_partners,
     fetch_platform_shared_goals,
     fetch_public_goals,
+    indented_block,
     subscribe_contract,
     sync_compass_tasks,
     update_compass_markdown,
 )
-
-try:  # pragma: no cover - graceful fallback when rich is absent
-    from rich.console import Console
-    from rich.prompt import Confirm, IntPrompt, Prompt
-    from rich.table import Table
-except Exception:  # noqa: BLE001
-    # when rich is absent: an unusable rich (import error, or a broken install
-    # raising on import) leaves the plain input()/print() UI in place.
-    Console = None
-    Confirm = None
-    IntPrompt = None
-    Prompt = None
-    Table = None
 
 
 def _default_compass_path() -> Path:
@@ -65,56 +53,36 @@ def _resolve_compass_path(path_arg: str) -> Path:
     return Path.home() / "Compass.md"
 
 
-class RichUI:
-    """UI adapter for the sync core: Rich rendering when available, plain otherwise.
+class TerminalUI:
+    """The questions and the blocks of the routine, in plain text: one path
+    for a terminal and for a pipe. The sync core asks nothing without a
+    terminal; this class only asks and shows.
 
-    Owns the interactive prompting for compass-update: the sync loop itself lives
-    in shared_goals_platform.sync_compass_tasks.
+    Owns the interactive prompting for compass-update: the sync loop itself
+    lives in shared_goals_platform.sync_compass_tasks.
     """
-
-    def __init__(self, console: Console | None) -> None:
-        self.console = console
 
     def choice(
         self, prompt: str, allowed: list[str], default: str | None = None
     ) -> str:
-        """Ask for one value out of `allowed`; a blank answer keeps asking, or
-        takes `default` when there is one.
-
-        Used by `join` for the values the operator did not pass on the
-        command line, so the request is complete before anything is sent.
-        """
+        """Ask for one value out of `allowed`; a blank answer takes `default`,
+        and keeps asking when there is none."""
         hint = " | ".join(allowed)
+        shown = f" ({default})" if default else ""
         while True:
-            if Prompt is not None:
-                assert self.console is not None
-                raw = Prompt.ask(
-                    f"{prompt} ({hint})", default=default or "", console=self.console
-                )
-            else:
-                raw = input(f"{prompt} ({hint}): ")
+            raw = input(f"{prompt} ({hint}){shown}: ")
             value = str(raw or "").strip().lower() or (default or "")
             if value in allowed:
                 return value
-            if self.console:
-                self.console.print(f"[yellow]Please choose one of: {hint}[/yellow]")
-            else:
-                print(f"Please choose one of: {hint}")
+            print(f"Please choose one of: {hint}")
 
     def text_answer(self, prompt: str, default: str = "") -> str:
         """One free answer; a blank answer means `default`."""
-        if Prompt is not None:
-            assert self.console is not None
-            return str(
-                Prompt.ask(prompt, default=default, console=self.console)
-            ).strip()
         return input(f"{prompt}: ").strip() or default
 
-        if Confirm is not None:
-            assert self.console is not None
-            return Confirm.ask(prompt, default=default, console=self.console)
-        suffix = "[Y/n]" if default else "[y/N]"
-        raw = input(f"{prompt} {suffix} ").strip().lower()
+    def yes_no(self, prompt: str, default: bool = True) -> bool:
+        shown = " (y)" if default else " (n)"
+        raw = input(f"{prompt} [y/n]{shown}: ").strip().lower()
         if not raw:
             return default
         return raw in {"y", "yes"}
@@ -130,8 +98,33 @@ class RichUI:
             goal_id = str(goal.get("goal_id", ""))
             mark = " (joined)" if goal_id in joined else ""
             print(bullet(f"{goal_id} — {goal.get('title', '')}{mark}"))
-            print(indented(goal.get("description", ""), "    "))
+            print(indented_block(goal.get("description", ""), "    "))
             print()
+
+    def show_commit(
+        self,
+        goal_title: str,
+        goal_tag: str,
+        done: list[str],
+        next_steps: list[str],
+    ) -> None:
+        """The Commit the flow asks about: what is ticked under the goal, and
+        the next steps that stay open."""
+        print(f"Commit for '{goal_title}' {goal_tag}")
+        print("  Done:")
+        print(bullets(done, "    ") or "    (empty)")
+        print("  Next steps:")
+        print(bullets(next_steps, "    ") or "    (none)")
+
+    def block(self, title: str, lines: list[str]) -> None:
+        """A titled block: one line of text under the other, indented."""
+        print()
+        print(title)
+        for line in lines:
+            print(indented_block(line))
+
+    def note(self, message: str) -> None:
+        print(message)
 
     def optional_minutes(
         self, goal_title: str, *, default: int | None = None
@@ -142,25 +135,8 @@ class RichUI:
         the planning flow passes 1 (a plan is worth one minute).
         """
         tail = " (blank to skip)" if default is None else f" (blank = {default})"
-        hint = f"Minutes spent on '{goal_title}'{tail}"
-        if IntPrompt is not None:
-            assert self.console is not None
-            raw = Prompt.ask(hint, default="", console=self.console)
-            raw = raw.strip()
-            if not raw:
-                return default
-            try:
-                value = int(raw)
-            except ValueError:
-                if self.console:
-                    self.console.print(
-                        "[yellow]Please enter a whole number or leave blank.[/yellow]"
-                    )
-                return default
-            return max(0, value)
-
         while True:
-            raw = input(hint + ": ").strip()
+            raw = input(f"Minutes spent on '{goal_title}'{tail}: ").strip()
             if not raw:
                 return default
             try:
@@ -174,37 +150,9 @@ class RichUI:
             return value
 
     def happy_moment(self, goal_title: str) -> str | None:
-        if Prompt is not None:
-            assert self.console is not None
-            raw = Prompt.ask(
-                f"Happy moment for '{goal_title}' (blank if none)",
-                default="",
-                console=self.console,
-            ).strip()
-            return raw or None
-        raw = input(f"Happy moment for '{goal_title}' (blank if none): ").strip()
-        return raw or None
-
-    def show_commit(
-        self,
-        goal_title: str,
-        goal_tag: str,
-        done: list[str],
-        next_steps: list[str],
-    ) -> None:
-        """The Commit the flow asks about: what is ticked under the goal, and
-        the next steps that stay open."""
-        print(f"Commit for '{goal_title}' {goal_tag}")
-        print("  Done:")
-        print(bullet_list(done, "    ") or "    (empty)")
-        print("  Next steps:")
-        print(bullet_list(next_steps, "    ") or "    (none)")
-
-    def note(self, message: str) -> None:
-        if self.console:
-            self.console.print(f"[yellow]{message}[/yellow]")
-        else:
-            print(message)
+        return (
+            input(f"Happy moment for '{goal_title}' (blank if none): ").strip() or None
+        )
 
 
 JOIN_DIMENSIONS = ["faith", "will", "feeling", "mind"]
@@ -282,7 +230,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def _collect_join_value(
-    ui: RichUI,
+    ui: TerminalUI,
     field: str,
     raw: str | None,
     allowed: list[str],
@@ -324,7 +272,7 @@ def _join_defaults(contracts: dict[str, dict]) -> tuple[str | None, str]:
     ) or "weekly"
 
 
-def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
+def _run_join(args: argparse.Namespace, ui: TerminalUI) -> bool:
     """Join the goal named after `join`; True on success.
 
     Every value is settled before the request is sent: on a terminal a missing
@@ -385,41 +333,6 @@ def _run_join(args: argparse.Namespace, ui: RichUI) -> bool:
     return True
 
 
-OUTPUT_WIDTH = 78
-
-
-def _width() -> int:
-    width = shutil.get_terminal_size().columns if sys.stdout.isatty() else 0
-    return max(40, min(width or OUTPUT_WIDTH, OUTPUT_WIDTH))
-
-
-def indented(text: str, indent: str = "    ") -> str:
-    """`text` in a block: every line starts with `indent`, long lines wrap."""
-    lines = [line for line in str(text).splitlines() if line.strip()]
-    if not lines:
-        return indent + "(no description)"
-    return "\n".join(
-        textwrap.fill(
-            line, width=_width(), initial_indent=indent, subsequent_indent=indent
-        )
-        for line in lines
-    )
-
-
-def bullet(text: str, indent: str = "  ") -> str:
-    """One bullet; a long bullet wraps under its first word."""
-    return textwrap.fill(
-        f"• {text}",
-        width=_width(),
-        initial_indent=indent,
-        subsequent_indent=indent + "  ",
-    )
-
-
-def bullet_list(items: list[str], indent: str = "  ") -> str:
-    return "\n".join(bullet(item, indent) for item in items)
-
-
 def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
     """List the partners of the goal as a numbered list with the description
     under each, then ask for the numbers to subscribe to. A blank answer, the
@@ -433,7 +346,7 @@ def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
     for number, partner in enumerate(partners, 1):
         name = str(partner.get("name") or partner.get("partner_id", ""))
         print(f"  {number}. {name}")
-        print(indented(partner.get("description", ""), "     "))
+        print(indented_block(partner.get("description", ""), "     "))
     if not sys.stdin.isatty():
         print("\nRun `sg join` in a terminal to subscribe to a partner.")
         return []
@@ -457,7 +370,6 @@ def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
 
 def main() -> int:
     args = parse_args()
-    console = Console() if Console is not None else None
 
     # The vault-side flow runs in shells without the workplace environment;
     # the platform fetch must see the workplace .env before it looks anywhere
@@ -478,17 +390,17 @@ def main() -> int:
             print("Shared Goals platform unavailable.", file=sys.stderr)
             return 1
         joined = set(fetch_active_contracts())
-        RichUI(console).show_goals(goals, joined)
+        TerminalUI().show_goals(goals, joined)
         return 0
 
-    if args.command == "join" and not _run_join(args, RichUI(console)):
+    if args.command == "join" and not _run_join(args, TerminalUI()):
         return 1
 
     if args.compass_path:
         requested_path = Path(args.compass_path).expanduser()
         path = _resolve_compass_path(args.compass_path)
-        if requested_path != path and console:
-            console.print(f"[yellow]Using fallback path:[/yellow] {path}")
+        if requested_path != path:
+            print(f"Using fallback path: {path}")
     else:
         path = _default_compass_path()
 
@@ -506,18 +418,14 @@ def main() -> int:
     created = 0
     if not args.no_sync_completed:
         try:
-            created = sync_compass_tasks(path, payload, RichUI(console))
+            created = sync_compass_tasks(path, payload, TerminalUI())
         except FlowStopped:
-            stopped = "Stopped. Compass.md stays as you left it: change the lines and run `sg` again."
-            if console:
-                console.print(f"[yellow]{stopped}[/yellow]")
-            else:
-                print(stopped)
+            print(
+                "Stopped. Compass.md stays as you left it: "
+                "change the lines and run `sg` again."
+            )
             return 0
-        if console:
-            console.print(f"[green]Created commits:[/green] {created}")
-        else:
-            print(f"Created commits: {created}")
+        print(f"Created commits: {created}")
         # Commits changed the platform: read the feed again, or the file is
         # rendered from a stale payload and the committed lines stay in it.
         if created:
@@ -532,12 +440,7 @@ def main() -> int:
 
     # One explicit final line: the operator reads the terminal after the flow
     # and needs a single-glance verdict of what the run accomplished.
-    if console:
-        console.print(
-            f"[green]Shared Goals:[/green] {created} commit(s) created, Compass.md updated"
-        )
-    else:
-        print(f"Shared Goals: {created} commit(s) created, Compass.md updated")
+    print(f"Shared Goals: {created} commit(s) created, Compass.md updated")
     return 0
 
 

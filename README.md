@@ -30,9 +30,10 @@ The WTD workflow illustrates two distinct uses of Markdown:
 	agent as working context for Shared Goals commits, next steps, and explicit
 	user-approved updates. The note itself stays local. The connector sends structured requests to the platform API; Daily Compass can also send derived context to the configured model and deliver its report to Telegram when sending is enabled.
 - **Public context:** a WTD repository (the reference is `bongiozzo/whattodo`) is a public
-	collection of reflective essays. `wtd-content-analyze` uses Hindsight to
-	find relevant ideas and checks quotations against the published text or
-	source checkout. The text, not the memory projection, is authoritative.
+	collection of reflective essays. `wtd-content-analyze`, a skill of the
+	[Text Forge repository](https://github.com/shared-goals/text-forge), uses Hindsight to find relevant ideas and
+	checks quotations against the published text or source checkout. The text,
+	not the memory projection, is authoritative.
 
 This repo is the Hermes client connector for the Shared Goals platform. It does
 not publish WTD, build the public site, or own WTD reingest; those belong to the
@@ -97,9 +98,9 @@ Daily Compass is the seed of something larger: a companion that asks each mornin
 |---|---|---|
 | Platform | `shared-goals` | Platform entities, API connector, and Daily Compass |
 | Platform | `sg-area-craft` | Develop and test local Daily Compass areas |
-| Text and learning | `wtd-content-analyze` | Compare outside material with WTD, verifying quotations against the source |
-| Text and learning | [`wtd-refactor`](wtd-refactor/SKILL.md) | Pilot: review a chapter for meaning-preserving cuts and stronger links, or check a revision for losses; report only, no edits |
-| Text and learning | `wtd-changelog` | Draft a digest of meaningful changes between revisions of WTD |
+
+The skills of the WTD text (`wtd-content-analyze`, `wtd-refactor`, `wtd-changelog`, `wtd-text-verify`) live in the [Text Forge repository](https://github.com/shared-goals/text-forge).
+
 
 ## Local-Only Area Skills
 

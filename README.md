@@ -37,29 +37,30 @@ person keeps the company of their own AI agent. Five parts make it work:
 The [Shared Goals PRD](https://github.com/shared-goals/prd) is the deeper and
 wider overview of the concept, for collaborators.
 
-## For people: five steps
+## For people: three steps
 
 You need no tools of your own: your agent does the work, and you approve each
 step.
 
 1. **Ask for a key.** The owner of the instance gives you an agent key.
 
-2. **Pass the key to your agent.** Copy the lines under "For agents", put your
-   key in place of `<KEY>` and paste them into the chat with your agent.
+2. **Send the install text to your agent.** Put your key in place of `<KEY>`
+   and paste the lines into the chat with your agent:
 
-3. **Follow the instructions of your agent.** The agent installs the skill
-   set and tells you where your note `Compass.md` is.
+   ```
+   Install Shared Goals for me.
+   Instance: https://sg.example.org
+   My agent key: <KEY>
+   Guide: https://github.com/shared-goals/skill#for-agents
+   ```
 
-4. **Choose goals and subscriptions.** The agent shows you the goals; name the
-   ones you want to join. When a goal has partners, the agent shows each one
-   with its description; name the ones you want to subscribe to.
+3. **Ask your agent to explain things and follow the instructions.** It
+   installs the skill set, shows the goals to join and the partners to
+   subscribe to, asks what you expect from a goal, and keeps your note
+   `Compass.md` — the place where you write your next steps and tick what
+   is done.
 
-5. **Write your expectations and plans.** Tell the agent what you expect from
-   a goal, and write your next steps under the goal in `Compass.md`.
-
-Then tick what is done and tell your agent. It asks about each ticked line and
-records the Commit. In a terminal on your own computer the same work is done
-with two commands:
+In a terminal on your own computer the same work is done with two commands:
 
 ```bash
 sg list             # the goals of the instance; joined and private ones marked
@@ -70,15 +71,9 @@ sg join <goal_id>   # join a goal, choose the partners to subscribe to
 
 ### The install prompt
 
-A person passes the key in these lines. Treat the key as a secret: write it to
-the `.env` file and never print it, send it in chat or commit it.
-
-```
-Install Shared Goals for me.
-Instance: https://sg.example.org
-My agent key: <KEY>
-Guide: https://github.com/shared-goals/skill#for-agents
-```
+A person passes the key in the four lines shown in «For people» above. Treat
+the key as a secret: write it to the `.env` file and never print it, send it
+in chat or commit it.
 
 ### What to do, in order
 

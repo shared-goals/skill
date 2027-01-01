@@ -25,9 +25,10 @@ def _width() -> int:
     return max(40, min(width or OUTPUT_WIDTH, OUTPUT_WIDTH))
 
 
-def indented_block(text: str, indent: str = "    ") -> str:
-    """`text` in a block: every line starts with `indent`, long lines wrap."""
-    lines = [line for line in str(text).splitlines() if line.strip()]
+def indented_block(text: str | None, indent: str = "    ") -> str:
+    """`text` in a block: every line starts with `indent`, long lines wrap;
+    a missing or blank description reads `(no description)`."""
+    lines = [line for line in str(text or "").splitlines() if line.strip()]
     if not lines:
         return indent + "(no description)"
     return "\n".join(
@@ -51,6 +52,29 @@ def bullet(text: str, indent: str = "  ") -> str:
 def bullets(items: list[str], indent: str = "  ") -> str:
     """A bullet list as one text; empty for no items."""
     return "\n".join(bullet(item, indent) for item in items)
+
+
+def goal_bullet(goal: dict, joined: set[str]) -> str:
+    """One goal as a bullet: id — title, marked `(joined)` and/or `(private)`."""
+    goal_id = str(goal.get("goal_id", ""))
+    marks = []
+    if goal_id in joined:
+        marks.append("joined")
+    if goal.get("visibility") == "personal":
+        marks.append("private")
+    mark = f" ({', '.join(marks)})" if marks else ""
+    return bullet(f"{goal_id} — {goal.get('title') or ''}{mark}")
+
+
+def entry_blocks(
+    items: list[tuple[str, str | None]], indent: str = "    "
+) -> str:
+    """Headline + description items separated by one blank line, with no
+    leading or trailing blank line."""
+    return "\n\n".join(
+        f"{headline}\n{indented_block(description, indent)}"
+        for headline, description in items
+    )
 
 
 from daily_compass_shared import (
@@ -635,7 +659,8 @@ def create_draft_instruction(
 
 
 def fetch_public_goals() -> list[dict[str, Any]] | None:
-    """The public goals of the instance, or None when the instance is not
+    """The goals the member can see — public goals and the member's own
+    private goals (`GET /api/v1/goals`), or None when the instance is not
     configured or cannot be reached."""
     built = _agent_request("api/v1/goals")
     if built is None:

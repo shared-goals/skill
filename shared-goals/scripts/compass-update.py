@@ -17,13 +17,14 @@ from typing import Any
 from daily_compass_shared import load_env_file
 from shared_goals_platform import (
     FlowStopped,
-    bullet,
     bullets,
     create_contract,
+    entry_blocks,
     fetch_active_contracts,
     fetch_goal_partners,
     fetch_platform_shared_goals,
     fetch_public_goals,
+    goal_bullet,
     indented_block,
     subscribe_contract,
     sync_compass_tasks,
@@ -94,18 +95,14 @@ class TerminalUI:
         if not goals:
             print("No goals on the platform yet.")
             return
-        for goal in goals:
-            goal_id = str(goal.get("goal_id", ""))
-            marks = []
-            if goal_id in joined:
-                marks.append("joined")
-            if goal.get("visibility") == "personal":
-                # A private goal is the member's own: nobody else sees it.
-                marks.append("private")
-            mark = f" ({', '.join(marks)})" if marks else ""
-            print(bullet(f"{goal_id} — {goal.get('title', '')}{mark}"))
-            print(indented_block(goal.get("description", ""), "    "))
-            print()
+        print(
+            entry_blocks(
+                [
+                    (goal_bullet(goal, joined), goal.get("description"))
+                    for goal in goals
+                ]
+            )
+        )
 
     def show_commit(
         self,
@@ -356,6 +353,10 @@ def _run_join(args: argparse.Namespace, ui: TerminalUI) -> bool:
     return True
 
 
+def _partner_name(partner: dict) -> str:
+    return str(partner.get("name") or partner.get("partner_id", ""))
+
+
 def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
     """List the partners of the goal as a numbered list with the description
     under each, then ask for the numbers to subscribe to. A blank answer, the
@@ -366,10 +367,15 @@ def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
         return []
     print()
     print("Partners of the goal: expert services for its members")
-    for number, partner in enumerate(partners, 1):
-        name = str(partner.get("name") or partner.get("partner_id", ""))
-        print(f"  {number}. {name}")
-        print(indented_block(partner.get("description", ""), "     "))
+    print(
+        entry_blocks(
+            [
+                (f"  {number}. {_partner_name(partner)}", partner.get("description"))
+                for number, partner in enumerate(partners, 1)
+            ],
+            "     ",
+        )
+    )
     if not sys.stdin.isatty():
         print("\nRun `sg join` in a terminal to subscribe to a partner.")
         return []
@@ -381,7 +387,7 @@ def offer_partners(ui: Any, contract_id: str, goal_id: str) -> list[str]:
     subscribed = []
     for number in sorted(chosen & numbers):
         partner = partners[number - 1]
-        name = str(partner.get("name") or partner.get("partner_id", ""))
+        name = _partner_name(partner)
         try:
             subscribe_contract(contract_id, str(partner.get("partner_id", "")))
         except RuntimeError as exc:

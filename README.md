@@ -174,18 +174,19 @@ sg help             # list the commands
 **Rules of the routine.** `Compass.md` is the note in the folder named by
 `OBSIDIAN_VAULT_PATH`, or `~/Compass.md`.
 
-- A ticked line under a goal starts the Commit flow. A block lists what is
-  ticked and the next steps; the routine asks for the minutes and a happy
-  moment, and then whether to create the Commit. Nothing is sent without the
-  person's yes. A no stops the whole routine and leaves Compass.md as it is:
-  the person changes the lines and runs `sg` again.
-- A line a person types under a goal is offered as a planning Commit. A
-  declined line moves to `# Quick Tasks` and is never dropped.
+- A ticked next step under a goal starts the Commit flow. A block lists what
+  is ticked and the next steps that stay open; the routine asks for the
+  minutes and a happy moment, and then whether to create the Commit. Nothing
+  is sent without the person's yes. A no stops the whole routine and leaves
+  Compass.md as it is: the person changes the next steps and runs `sg` again.
+- A next step a person types under a goal is offered as a planning Commit. A
+  declined one moves to `# Quick Tasks` and is never dropped.
 - A draft that a partner's agent wrote for one of the owner's goals is offered,
   one by one, for publication to the member.
-- The routine writes the sections `# Shared Goals`, `# Shared Goals requests`
-  and `# Quick Tasks`, and keeps everything else in the note as it is. A
-  person's own sections are level-1 headings too (`# TODO`).
+- The routine writes `# Shared Goals` and, while drafts exist, `# Shared Goals
+  requests` after it, and keeps every other section of the note as it is. A
+  person's own sections are level-1 headings too (`# TODO`). A brand-new note
+  is created with an empty `# Quick Tasks` section after the generated ones.
 
 The instructions of the `shared-goals` skill, the architecture of the skill set
 and the Daily Compass are in [shared-goals/SKILL.md](shared-goals/SKILL.md) and

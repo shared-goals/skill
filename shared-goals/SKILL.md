@@ -134,17 +134,22 @@ section.
 - The commit flow reads Compass.md as the person left it before the file is
   rendered; the file is written after the flow, from the feed read again when
   the routine created Commits.
-- Any non-empty line under a goal headline is a task. A line a person types
-  there is offered as a planning Commit; if declined, it moves to
+- Spheres in `# Shared Goals` come in the platform's hunger order. Inside a
+  sphere, goals keep the order the person gave them in Compass.md; goals new
+  to the note go last in their sphere. Inside a goal, next steps (including
+  Instructions) keep the person's order, matched by text; new next steps go
+  last in the goal.
+- Anything non-empty under a goal headline is a task (a next step). A task the
+  person types there is offered as a planning Commit; if declined, it moves to
   `# Quick Tasks` and is never dropped silently.
 - A goal the member already joined gets no second Contract: `sg join` says
   "You already joined #<goal_id> (dimension, cadence)" and sends nothing, so
   the goal is not listed twice in Compass.md.
 - A goal just joined has no Commit and so no next step. The compass feed
   carries it all the same, the writer shows it as a headline alone, and the
-  first line typed under it is offered as a planning Commit.
-- A ticked line starts the Commit flow without a permission question: one
-  block lists the ticked lines and the next steps, then the routine asks
+  first task typed under it is offered as a planning Commit.
+- A ticked next step starts the Commit flow without a permission question: one
+  block lists the ticked next steps and the plan's next steps, then the routine asks
   for the minutes and a happy moment, and whether to create the Commit. It
   never asks whether to edit a value: the person who wants other values
   changes the note and runs `sg` again. A no stops the whole flow; the ticks
@@ -153,10 +158,10 @@ section.
   ticking two Instructions at once completes only the first.
 - A mark the person makes (a tick) is the intent; a yes/no question belongs
   after the content it decides about is shown, never before it.
-- A published Instruction is a step line under the member's goal. Kept in the
+- A published Instruction is a next step under the member's goal. Kept in the
   plan it is accepted; ticked it is completed; deleted nothing is sent.
 - The partner owner's requested drafts sit in `# Shared Goals requests`, one
-  `## <username>` group per member: a goal line with the title and the text
+  `## <username>` group per member: a goal entry with the title and the text
   indented under it, and no checkbox. The section is written only while a
   draft exists; the routine asks, per draft, whether to publish it, and shows
   the draft in the terminal in the same shape, without markdown marks.
@@ -170,6 +175,16 @@ section.
 - Before telling a person what a command does, read its entry point to the
   end: a helper's output reaches the person only through the order of calls
   in `main`.
+- `render_shared_goals_section` in `daily_compass_shared.py` also serves the
+  morning digest, which keeps the platform's hunger order (`dimension_order`).
+  Personal ordering of Compass.md belongs in `update_compass_markdown`
+  (which already re-reads the note before replacing the generated block),
+  never in the shared renderer — changing the renderer reorders the morning
+  digest too.
+- Match parts of the generated `# Shared Goals` block by stable keys, never
+  by full lines: a dimension by its sphere word (not `## Faith (2d)`), a goal
+  by its `#<goal_id>` tag (not `hunger:Nd`) — hunger counts change after
+  each Commit and would break a full-line match on the next run.
 
 ## Daily Compass
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -320,18 +321,12 @@ def _strip_goal_tag_suffix(task: str, goal_tag: str) -> str:
     return text
 
 
-def _flush_goal(current: dict[str, Any] | None, out: list[dict[str, Any]]) -> None:
-    """Append a goal block iff it owns at least one task line.
-
-    Keeps completed goals and planning-only goals (incomplete only); drops empty
-    goals, which carry no user-visible content.
-    """
-    if current and (current["completed"] or current["incomplete"]):
-        out.append(current)
-
-
-def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
-    section = _extract_markdown_section(text, "Shared Goals")
+def _parse_compass_goal_blocks(text: str) -> list[dict[str, Any]]:
+    """Every goal block of the `# Shared Goals` section, in document order,
+    including goals with no tasks under them. Each item holds `goal_tag`,
+    `goal_id`, `goal_title`, `completed` and `incomplete` (task texts in the
+    order the person arranged them)."""
+    section = _extract_markdown_section(text, SHARED_GOALS_HEADING)
     if not section:
         return []
 
@@ -354,15 +349,15 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
         if line.startswith("#"):
             # Any heading (dimension headings inside the section) ends the
             # current goal block: stray dash lines after it (e.g. the rendered
-            # "- No goals in this dimension.") must not attach to the goal above.
-            _flush_goal(current, out)
+            # "No goals in this dimension.") must not attach to the goal above.
+            if current is not None:
+                out.append(current)
             current = None
             continue
         goal_match = goal_pattern.match(line)
         if goal_match:
-            # Keep any goal that owns at least one task line, including
-            # planning-only goals (no completed items).
-            _flush_goal(current, out)
+            if current is not None:
+                out.append(current)
             goal_tag = goal_match.group("tag")
             current = {
                 "goal_tag": goal_tag,
@@ -392,8 +387,18 @@ def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
             else:
                 current["incomplete"].append(task)
 
-    _flush_goal(current, out)
+    if current is not None:
+        out.append(current)
     return out
+
+
+def parse_completed_goals_from_compass_text(text: str) -> list[dict[str, Any]]:
+    """Goal blocks that own at least one task — the input of the commit flow."""
+    return [
+        goal
+        for goal in _parse_compass_goal_blocks(text)
+        if goal["completed"] or goal["incomplete"]
+    ]
 
 
 def detect_user_added_steps(
@@ -1239,6 +1244,91 @@ def _render_requests_section(payload: dict[str, Any]) -> str:
     return f"# {REQUESTS_HEADING}\n\n" + "\n".join(groups_text).rstrip("\n") + "\n"
 
 
+_RENDERED_GOAL_HEADLINE_RE = re.compile(
+    r"^-\s+\*\*.*?(?P<tag>#[A-Za-z0-9_.-]+)\s+hunger:\S+\*\*\s*$"
+)
+_RENDERED_TASK_RE = re.compile(r"^\s*-\s+\[ \]\s+(?P<task>.+?)\s*$")
+
+
+def _order_compass_section(section_md: str, existing: str) -> str:
+    """Order goals inside each sphere and next steps inside each goal by the
+    arrangement already in `existing` (the person's Compass.md).
+
+    Spheres keep the platform's order (hunger first). Within a sphere, goals
+    follow the order of their `#goal_id` in `existing`; goals new to the note
+    follow, in platform order. Within a goal, next steps follow the order of
+    their text (without the `#goal_tag` suffix) in `existing`; new next steps
+    follow, in platform order.
+    """
+    goal_rank: dict[str, int] = {}
+    task_rank: dict[str, dict[str, int]] = {}
+    for goal in _parse_compass_goal_blocks(existing):
+        gid = str(goal["goal_id"])
+        goal_rank.setdefault(gid, len(goal_rank))
+        per_goal = task_rank.setdefault(gid, {})
+        for task in goal["incomplete"]:
+            per_goal.setdefault(task, len(per_goal))
+
+    lines = section_md.split("\n")
+    dim_starts = [
+        i for i, line in enumerate(lines) if line.startswith("## ")
+    ]
+    if not dim_starts:
+        return section_md
+
+    out: list[str] = list(lines[: dim_starts[0]])
+    bounds = [*dim_starts, len(lines)]
+    last_rank = len(goal_rank)
+    for a, b in itertools.pairwise(bounds):
+        chunk = lines[a:b]
+        tail_blanks = 0
+        while chunk and chunk[-1] == "":
+            chunk.pop()
+            tail_blanks += 1
+        heads = [
+            i for i, line in enumerate(chunk)
+            if _RENDERED_GOAL_HEADLINE_RE.match(line)
+        ]
+        if not heads:
+            out.extend(chunk)
+            out.extend([""] * tail_blanks)
+            continue
+
+        prefix = chunk[: heads[0]]
+        bounds_in_chunk = [*heads, len(chunk)]
+        goals_in_chunk: list[tuple[str, list[str]]] = []
+        for x, y in itertools.pairwise(bounds_in_chunk):
+            block = list(chunk[x:y])
+            match = _RENDERED_GOAL_HEADLINE_RE.match(block[0])
+            goal_tag = match.group("tag") if match else ""
+            gid = goal_tag.removeprefix("#")
+            task_positions = [
+                i for i, item in enumerate(block)
+                if _RENDERED_TASK_RE.match(item)
+            ]
+            if task_positions:
+                ranks = task_rank.get(gid, {})
+                keyed: list[tuple[int, int, str]] = []
+                for idx, p in enumerate(task_positions):
+                    task_match = _RENDERED_TASK_RE.match(block[p])
+                    raw_task = task_match.group("task") if task_match else block[p]
+                    task = _strip_goal_tag_suffix(raw_task, goal_tag)
+                    keyed.append((ranks.get(task, len(ranks)), idx, block[p]))
+                keyed.sort(key=lambda item: (item[0], item[1]))
+                for p, (_, _, text) in zip(task_positions, keyed):
+                    block[p] = text
+            goals_in_chunk.append((gid, block))
+
+        goals_in_chunk.sort(
+            key=lambda pair: goal_rank.get(pair[0], last_rank)
+        )
+        out.extend(prefix)
+        for _, block in goals_in_chunk:
+            out.extend(block)
+        out.extend([""] * tail_blanks)
+    return "\n".join(out)
+
+
 def _render_generated_sections(payload: dict[str, Any]) -> dict[str, str]:
     sections = {SHARED_GOALS_HEADING: render_shared_goals_section(payload)}
     requested = _render_requests_section(payload)
@@ -1269,7 +1359,10 @@ def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
     with their bodies) is user-owned content — kept verbatim, in place.
     A file that does not exist yet is bootstrapped with an extra, empty
     `# Quick Tasks` section after the generated ones. A file that exists but
-    cannot be read is left as it is (the read error is raised).
+    cannot be read is left as it is (the read error is raised). Within
+    `# Shared Goals` spheres keep the platform's order (hunger first), while
+    goals inside a sphere and next steps inside a goal keep the order of the
+    existing note; new goals and new next steps go last.
     """
     try:
         existing = path.read_text(encoding="utf-8", errors="replace")
@@ -1283,6 +1376,10 @@ def update_compass_markdown(payload: dict[str, Any], path: Path) -> None:
         return
 
     generated = _render_generated_sections(payload)
+    if generated:
+        generated[SHARED_GOALS_HEADING] = _order_compass_section(
+            generated[SHARED_GOALS_HEADING], existing
+        )
     headings = _owned_positions(existing)
     owned = set(GENERATED_COMPASS_HEADINGS) | set(LEGACY_GENERATED_TITLES)
     # One text per section boundary of the note; None where a generated,

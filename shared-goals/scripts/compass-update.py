@@ -24,7 +24,7 @@ from shared_goals_platform import (
     fetch_goal_partners,
     fetch_platform_shared_goals,
     fetch_public_goals,
-    goal_bullet,
+    goal_entry,
     indented_block,
     subscribe_contract,
     sync_compass_tasks,
@@ -95,14 +95,7 @@ class TerminalUI:
         if not goals:
             print("No goals on the platform yet.")
             return
-        print(
-            entry_blocks(
-                [
-                    (goal_bullet(goal, joined), goal.get("description"))
-                    for goal in goals
-                ]
-            )
-        )
+        print("\n\n".join(goal_entry(goal, joined) for goal in goals))
 
     def show_commit(
         self,

@@ -97,3 +97,70 @@ def test_offer_partners_separates_partners_like_goals(monkeypatch, capsys):
     assert (
         "  1. First\n     One desc.\n\n  2. Second\n     (no description)\n" in out
     )
+
+
+def test_goal_metric_lines_use_the_landing_wording():
+    import shared_goals_platform as sgp
+
+    goal = {
+        "goal_id": "sg-one",
+        "title": "One",
+        "happy_moments": 10,
+        "joined_members": 1,
+        "partners": [
+            {"partner_id": "agent-forge", "subscribers": 1},
+            {"partner_id": "other", "subscribers": 0},
+        ],
+    }
+    assert sgp.goal_metric_lines(goal) == [
+        "10 happy moments · 1 joined member",
+        "Partners: agent-forge · 1 subscriber, other · 0 subscribers",
+    ]
+    goal["joined_members"] = 0
+    assert sgp.goal_metric_lines(goal)[0] == "10 happy moments · 0 joined members"
+
+
+def test_goal_entry_keeps_plain_format_for_an_older_instance():
+    import shared_goals_platform as sgp
+
+    goal = {"goal_id": "sg-old", "title": "Old", "description": "About."}
+    text = sgp.goal_entry(goal, {"sg-old"})
+    assert text == "  • sg-old — Old (joined)\n    About."
+    assert "None" not in text
+
+
+def test_show_goals_prints_metrics_inside_each_goal_block(capsys):
+    compass_update = importlib.import_module("compass-update")
+    goals = [
+        {
+            "goal_id": "sg-one",
+            "title": "First goal",
+            "description": "First description.",
+            "visibility": "public",
+            "happy_moments": 3,
+            "joined_members": 2,
+            "partners": [{"partner_id": "forge", "subscribers": 1}],
+        },
+        {
+            "goal_id": "sg-two",
+            "title": "Second goal",
+            "description": "Second description.",
+            "visibility": "public",
+            "happy_moments": 0,
+            "joined_members": 0,
+            "partners": [],
+        },
+    ]
+    compass_update.TerminalUI().show_goals(goals, {"sg-one"})
+
+    out = capsys.readouterr().out
+    assert out == (
+        "  • sg-one — First goal (joined)\n"
+        "    First description.\n"
+        "    3 happy moments · 2 joined members\n"
+        "    Partners: forge · 1 subscriber\n"
+        "\n"
+        "  • sg-two — Second goal\n"
+        "    Second description.\n"
+        "    0 happy moments · 0 joined members\n"
+    )

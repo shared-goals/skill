@@ -66,6 +66,47 @@ def goal_bullet(goal: dict, joined: set[str]) -> str:
     return bullet(f"{goal_id} — {goal.get('title') or ''}{mark}")
 
 
+def _count_label(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
+
+
+def goal_metric_lines(goal: dict) -> list[str]:
+    """Metric lines of one goal in the landing's wording; empty when the
+    instance does not send metric fields yet (older instance)."""
+    if goal.get("happy_moments") is None and goal.get("joined_members") is None:
+        return []
+    happy = int(goal.get("happy_moments") or 0)
+    members = int(goal.get("joined_members") or 0)
+    lines = [
+        _count_label(happy, "happy moment", "happy moments")
+        + " · "
+        + _count_label(members, "joined member", "joined members")
+    ]
+    partners = goal.get("partners") or []
+    if partners:
+        items = ", ".join(
+            f"{p.get('partner_id') or ''} · "
+            + _count_label(
+                int(p.get("subscribers") or 0), "subscriber", "subscribers"
+            )
+            for p in partners
+        )
+        lines.append(f"Partners: {items}")
+    return lines
+
+
+def goal_entry(goal: dict, joined: set[str]) -> str:
+    """One goal block: bullet headline, description and metric lines together."""
+    blocks = [
+        goal_bullet(goal, joined),
+        indented_block(goal.get("description")),
+    ]
+    metrics = goal_metric_lines(goal)
+    if metrics:
+        blocks.append(indented_block("\n".join(metrics)))
+    return "\n".join(blocks)
+
+
 def entry_blocks(
     items: list[tuple[str, str | None]], indent: str = "    "
 ) -> str:
